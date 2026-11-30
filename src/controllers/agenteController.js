@@ -120,6 +120,33 @@ async function ativar(req, res) {
     }
 }
 
+function validarChaveInterna(req) {
+    var chaveEsperada = (process.env.API_INTERNAL_KEY || "").trim();
+    if (!chaveEsperada) {
+        return process.env.AMBIENTE_PROCESSO !== "producao";
+    }
+    var chaveRecebida = (req.get("x-api-key") || "").trim();
+    if (!chaveRecebida || chaveRecebida.length !== chaveEsperada.length) {
+        return false;
+    }
+    return crypto.timingSafeEqual(Buffer.from(chaveRecebida), Buffer.from(chaveEsperada));
+}
+
+async function listarInstancias(req, res) {
+    if (!validarChaveInterna(req)) {
+        return res.status(401).json({ mensagem: "Chave interna da API ausente ou inválida." });
+    }
+
+    try {
+        var instancias = await agenteModel.listarInstanciasParaPricing();
+        return res.status(200).json({ instancias: instancias });
+    } catch (erro) {
+        console.error("Erro ao listar instâncias para precificação:", erro.message);
+        return res.status(500).json({ mensagem: "Não foi possível consultar as instâncias no banco de dados." });
+    }
+}
+
+module.exports = { baixar, ativar, listarInstancias };
 function chaveInternaValida(chaveRecebida, chaveEsperada) {
     if (typeof chaveRecebida !== "string" || typeof chaveEsperada !== "string") {
         return false;

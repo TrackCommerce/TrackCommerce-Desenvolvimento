@@ -37,6 +37,7 @@ var agenteRouter = require("./src/routes/agente");
 let cadastrarInstanciaRouter = require("./src/routes/cadastro-instancia");
 let buscarInstancia = require("./src/routes/lista-instancia")
 var gestorRouter = require("./src/routes/gestor");
+var centralStatusRouter = require("./src/routes/centralStatus");
 var alertasRouter = require("./src/routes/alertas");
 
 app.use(express.json());
@@ -54,6 +55,7 @@ app.use("/listarInstancias", buscarInstancia);
 app.use("/cargo", cargoRouter);
 app.use("/gestor", gestorRouter);
 app.use("/gestores", gestorRouter);
+app.use("/central-status", centralStatusRouter);
 app.use("/alertas", alertasRouter);
 
 app.get("/api/dashboard/local", async (req, res) => {
