@@ -564,3 +564,45 @@ body.sem-permissao-edicao .btn-editar,
 .btn-editar.bloqueado {
 	display: none !important;
 }
+
+/* Ações do card de servidor (Relatório 30d PDF + Avançar) */
+.card-acoes {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-shrink: 0;
+}
+
+.btn-relatorio-pdf {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 14px;
+	border-radius: 10px;
+	border: 1px solid #cbd5e1;
+	background: #f8fafc;
+	color: #14213d;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.2s, border-color 0.2s, color 0.2s;
+	white-space: nowrap;
+}
+
+.btn-relatorio-pdf:hover:not(:disabled) {
+	background: #14213d;
+	border-color: #14213d;
+	color: #ffffff;
+}
+
+.btn-relatorio-pdf:disabled {
+	opacity: 0.6;
+	cursor: wait;
+}
+
+@media (max-width: 768px) {
+	.card-acoes {
+		width: 100%;
+		justify-content: flex-end;
+	}
+}
