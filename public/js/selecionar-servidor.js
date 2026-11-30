@@ -45,6 +45,12 @@ async function listarInstancias() {
 
             if (resposta != null && resposta.length > 0) {
                 for (let i = 0; i < resposta.length; i++) {
+                    const nomeSeguroAttr = String(resposta[i].nome || "")
+                        .replace(/\\/g, "\\\\")
+                        .replace(/'/g, "\\'");
+                    const identSeguroAttr = String(resposta[i].identificador || "")
+                        .replace(/\\/g, "\\\\")
+                        .replace(/'/g, "\\'");
                     const botaoEditarHtml = podeEditar ? `
                         <button class="btn-editar" onclick="prepararEdicao(${resposta[i].id_instancia})">
                             <img src="./assets/imgs/edit.svg" alt="Editar">
@@ -65,9 +71,23 @@ async function listarInstancias() {
                                 <p>${resposta[i].descricao || 'Nenhuma descrição definida ainda.'}</p>
                             </div>
                             
-                            <a href="javascript:void(0)" onclick="selecionarServidor('estavel', '${resposta[i].nome}', null, '${resposta[i].identificador || ''}')">
-                                <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                            </a>    
+                            <div class="card-acoes">
+                                <button type="button" class="btn-relatorio-pdf"
+                                    title="Baixar retrospectiva dos últimos 30 dias em PDF"
+                                    onclick="gerarRelatorioMensalPDF(${resposta[i].id_instancia}, '${nomeSeguroAttr}', this)">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                        <polyline points="14 2 14 8 20 8" />
+                                        <line x1="8" y1="13" x2="16" y2="13" />
+                                        <line x1="8" y1="17" x2="16" y2="17" />
+                                    </svg>
+                                    <span>Relatório 30d (PDF)</span>
+                                </button>
+                                <a href="javascript:void(0)" onclick="selecionarServidor('estavel', '${nomeSeguroAttr}', null, '${identSeguroAttr}')">
+                                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
+                                </a>
+                            </div>
                         </div>
                     `;
                 }
