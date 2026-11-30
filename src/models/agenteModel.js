@@ -47,11 +47,27 @@ function reativarInstancia(idInstancia, empresa, nome, descricao) {
     `, [nome, descricao, idInstancia, empresa]);
 }
 
+function listarInstanciasParaPricing() {
+    return database.executar(`
+        SELECT i.id_instancia,
+               i.identificador,
+               i.nome,
+               i.valor_por_established,
+               i.ativo,
+               e.id_empresa,
+               e.razao_social AS empresa
+        FROM instancia AS i
+        INNER JOIN empresa AS e ON e.id_empresa = i.fk_empresa
+        WHERE i.ativo = 1;
+    `);
+}
+
 module.exports = {
     buscarEmpresaPorId,
     definirTokenInstalacao,
     buscarEmpresaPorToken,
     buscarInstanciaPorIdentificador,
     cadastrarInstanciaAutomatica,
-    reativarInstancia
+    reativarInstancia,
+    listarInstanciasParaPricing
 };
