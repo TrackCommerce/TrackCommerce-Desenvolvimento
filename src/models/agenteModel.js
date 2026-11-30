@@ -60,6 +60,8 @@ function listarInstanciasParaPricing() {
         INNER JOIN empresa AS e ON e.id_empresa = i.fk_empresa
         WHERE i.ativo = 1;
     `);
+}
+
 function buscarInstanciaComEmpresaPorIdentificador(identificadorNormalizado) {
     return database.executar(`
         SELECT
@@ -84,6 +86,6 @@ module.exports = {
     buscarInstanciaPorIdentificador,
     cadastrarInstanciaAutomatica,
     reativarInstancia,
-    listarInstanciasParaPricing
+    listarInstanciasParaPricing,
     buscarInstanciaComEmpresaPorIdentificador
 };
