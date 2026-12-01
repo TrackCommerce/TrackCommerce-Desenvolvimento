@@ -81,3 +81,43 @@ function mapearLimites(linhas) {
     });
     return limites;
 }
+
+async function obterDadosDisco(req, res) {
+    var idNorm = normalizarId(req.query.identificador);
+    var periodo = String(req.query.periodo || "1h").toLowerCase();
+    if (!idNorm || idNorm.length > 255) return res.status(400).json({ erro: "Informe um identificador de instância válido." });
+    if (!["1h", "6h", "24h", "7d"].includes(periodo)) return res.status(400).json({ erro: "Período inválido. Use 1h, 6h, 24h ou 7d." });
+
+    try {
+        var [inst] = await agenteModel.buscarInstanciaComEmpresaPorIdentificador(idNorm);
+        if (!inst) return res.status(404).json({ erro: "Instância não encontrada." });
+
+        var prefixoGold = `${nomeSeguro(inst.id_empresa)}/${nomeSeguro(idNorm)}`;
+        var [dash, limitesSql] = await Promise.all([
+            lerJsonGold(`${prefixoGold}/dashboard.json`),
+            dashboardDiscoModel.buscarLimitesDisco(inst.id_instancia)
+        ]);
+        if (!dash) return res.status(404).json({ erro: "Métricas Gold ainda não geradas para esta instância." });
+
+        var janelas = dash.janelas_15m?.historico_15m || [];
+        var series = periodo === "7d"
+            ? await montarSeries7Dias(prefixoGold, dash.maquina?.data_referencia)
+            : extrairSeries(janelas.slice(-JANELAS_POR_PERIODO[periodo]), (ts) => String(ts || "").slice(11, 16), "Agora");
+
+        return res.status(200).json({
+            instancia: { id_instancia: inst.id_instancia, id_empresa: inst.id_empresa, empresa: inst.empresa, nome: inst.nome, identificador: inst.identificador },
+            periodo,
+            limites: mapearLimites(limitesSql),
+            maquina: dash.maquina || {},
+            disco: dash.disco || {},
+            iowait_pct: dash.cpu?.atual?.modos_percent?.iowait ?? null,
+            swap: { sin_mb_s: dash.swap?.atual?.sin_mb_s ?? null, sout_mb_s: dash.swap?.atual?.sout_mb_s ?? null },
+            series
+        });
+    } catch (erro) {
+        console.error("Erro ao consultar dados de disco:", erro);
+        return res.status(500).json({ erro: "Erro ao buscar métricas de disco." });
+    }
+}
+
+module.exports = { obterDadosDisco };
