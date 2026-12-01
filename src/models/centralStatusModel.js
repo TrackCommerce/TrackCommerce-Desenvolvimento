@@ -27,6 +27,35 @@ function buscarUsuarioParaAcesso(idUsuario) {
     return database.executar(instrucaoSql);
 }
 
+/**
+ * Lista todas as instâncias da empresa (ativas e inativas) para isolamento e regra de fechamento na Central de Status.
+ * Não realiza cálculos de valor_por_established (responsabilidade do pricing.py).
+ */
+function listarInstanciasEmpresa(idEmpresa) {
+    var idNumerico = Number(idEmpresa);
+    if (!Number.isInteger(idNumerico) || idNumerico <= 0) {
+        return Promise.resolve([]);
+    }
+
+    var instrucaoSql = `
+        SELECT
+            i.id_instancia,
+            i.fk_empresa,
+            i.nome,
+            i.descricao,
+            i.identificador,
+            i.ativo,
+            e.razao_social AS empresa
+        FROM instancia i
+        INNER JOIN empresa e ON e.id_empresa = i.fk_empresa
+        WHERE i.fk_empresa = ?
+        ORDER BY i.nome ASC;
+    `;
+    console.log("Executando a instrução SQL (Central de Status - Instâncias): \n" + instrucaoSql);
+    return database.executar(instrucaoSql, [idNumerico]);
+}
+
 module.exports = {
-    buscarUsuarioParaAcesso
+    buscarUsuarioParaAcesso,
+    listarInstanciasEmpresa
 };

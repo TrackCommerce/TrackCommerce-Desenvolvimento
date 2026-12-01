@@ -1,4 +1,4 @@
-// Dados mockados e estado da Central de Status (Gestor de Infraestrutura/TI)
+// Central de Status (Gestor de Infraestrutura/TI) integrada ao Bucket Gold em RAM via API Express
 const CORES_COMPONENTES = {
   CPU: '#7c3aed',
   RAM: '#f59e0b',
@@ -7,182 +7,72 @@ const CORES_COMPONENTES = {
 };
 
 const ESTADO = {
-  valorPadraoRequisicao: 0.004,
   filtroData: '6m', // '12m' | '6m' | '30d' | '1d'
   filtroBaseAnual: 'media_todos', // 'media_todos' | 'ano_anterior'
   filtroComposicaoFin: 'total', // 'total' | 'instancias' | 'downtime'
-  alvoSelecionadoModal: 'padrao', // 'padrao' ou id da instância
-  instancias: [
-    {
-      id: 'inst-1',
-      nome: 'Financeiro',
-      identificador: 'SRV-FIN-01',
-      situacaoAtual: 'alerta', // 'alerta' | 'downtime' | 'estavel'
-      detalheSituacao: 'CPU em 87% nos últimos 12 min',
-      custoMensalInstancia: 9200,
-      reqPorMinuto: 14500,
-      downtimeMinMes: 18,
-      precoReqPersonalizado: null
-    },
-    {
-      id: 'inst-2',
-      nome: 'Aplicação',
-      identificador: 'SRV-APP-02',
-      situacaoAtual: 'alerta',
-      detalheSituacao: 'RAM em 82% com fila elevada',
-      custoMensalInstancia: 10800,
-      reqPorMinuto: 22000,
-      downtimeMinMes: 12,
-      precoReqPersonalizado: null
-    },
-    {
-      id: 'inst-3',
-      nome: 'Rota',
-      identificador: 'SRV-ROT-03',
-      situacaoAtual: 'downtime',
-      detalheSituacao: 'Sem resposta HTTP há 9 min',
-      custoMensalInstancia: 7600,
-      reqPorMinuto: 18400,
-      downtimeMinMes: 34,
-      precoReqPersonalizado: null
-    },
-    {
-      id: 'inst-4',
-      nome: 'Vendas',
-      identificador: 'SRV-VND-04',
-      situacaoAtual: 'estavel',
-      detalheSituacao: 'Operação normal',
-      custoMensalInstancia: 8900,
-      reqPorMinuto: 19600,
-      downtimeMinMes: 6,
-      precoReqPersonalizado: null
-    },
-    {
-      id: 'inst-5',
-      nome: 'API Banco',
-      identificador: 'SRV-BDB-05',
-      situacaoAtual: 'estavel',
-      detalheSituacao: 'Operação normal',
-      custoMensalInstancia: 11200,
-      reqPorMinuto: 16200,
-      downtimeMinMes: 4,
-      precoReqPersonalizado: null
-    },
-    {
-      id: 'inst-6',
-      nome: 'Gateway Pagamentos',
-      identificador: 'SRV-PAY-06',
-      situacaoAtual: 'estavel',
-      detalheSituacao: 'Latência média de 42ms',
-      custoMensalInstancia: 8300,
-      reqPorMinuto: 21000,
-      downtimeMinMes: 8,
-      precoReqPersonalizado: null
-    }
-  ]
-};
-
-// Séries e tabelas mockadas por filtro de data
-const DADOS_POR_PERIODO = {
-  '12m': {
-    tituloFin: 'Prejuízo Últimos 12 Meses',
-    mesesEquivalentes: 12,
-    fatorDowntime: 1.0,
-    labels: ['Dez', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov'],
-    alertas: [5, 7, 4, 8, 6, 9, 6, 1, 15, 0, 5, 2],
-    downtimes: [1, 2, 0, 2, 1, 2, 1, 0, 7, 0, 2, 1],
-    tabela: [
-      { nome: 'Financeiro', cpu: 18, ram: 4, disco: 2, rede: 8, situacao: 'Crítico' },
-      { nome: 'Aplicação', cpu: 3, ram: 15, disco: 1, rede: 5, situacao: 'Moderado' },
-      { nome: 'Rota', cpu: 6, ram: 4, disco: 1, rede: 6, situacao: 'Downtime' },
-      { nome: 'Vendas', cpu: 2, ram: 1, disco: 0, rede: 7, situacao: 'Estável' },
-      { nome: 'API Banco', cpu: 1, ram: 1, disco: 0, rede: 1, situacao: 'Estável' },
-      { nome: 'Gateway Pagamentos', cpu: 2, ram: 1, disco: 1, rede: 2, situacao: 'Estável' }
-    ],
-    moderados: { CPU: 14, RAM: 8, DISCO: 3, REDE: 11 },
-    criticos: { CPU: 18, RAM: 18, DISCO: 2, REDE: 18 }
-  },
-  '6m': {
-    tituloFin: 'Prejuízo Últimos 6 Meses',
-    mesesEquivalentes: 6,
-    fatorDowntime: 0.48,
-    labels: ['Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov'],
-    alertas: [6, 1, 15, 0, 5, 2],
-    downtimes: [1, 0, 7, 0, 2, 1],
-    tabela: [
-      { nome: 'Financeiro', cpu: 10, ram: 0, disco: 0, rede: 5, situacao: 'Crítico' },
-      { nome: 'Aplicação', cpu: 0, ram: 9, disco: 0, rede: 3, situacao: 'Moderado' },
-      { nome: 'Rota', cpu: 3, ram: 2, disco: 0, rede: 2, situacao: 'Downtime' },
-      { nome: 'Vendas', cpu: 0, ram: 0, disco: 0, rede: 5, situacao: 'Estável' },
-      { nome: 'API Banco', cpu: 0, ram: 0, disco: 0, rede: 0, situacao: 'Estável' },
-      { nome: 'Gateway Pagamentos', cpu: 1, ram: 1, disco: 0, rede: 1, situacao: 'Estável' }
-    ],
-    moderados: { CPU: 8, RAM: 3, DISCO: 3, REDE: 4 },
-    criticos: { CPU: 5, RAM: 8, DISCO: 7, REDE: 1 }
-  },
-  '30d': {
-    tituloFin: 'Prejuízo Últimos 30 Dias',
-    mesesEquivalentes: 1,
-    fatorDowntime: 0.085,
-    labels: ['01/11', '05/11', '10/11', '15/11', '20/11', '25/11', '30/11'],
-    alertas: [2, 3, 1, 4, 2, 5, 3],
-    downtimes: [0, 1, 0, 1, 0, 2, 1],
-    tabela: [
-      { nome: 'Financeiro', cpu: 4, ram: 1, disco: 0, rede: 2, situacao: 'Crítico' },
-      { nome: 'Aplicação', cpu: 1, ram: 4, disco: 0, rede: 1, situacao: 'Moderado' },
-      { nome: 'Rota', cpu: 1, ram: 1, disco: 0, rede: 2, situacao: 'Downtime' },
-      { nome: 'Vendas', cpu: 0, ram: 0, disco: 0, rede: 2, situacao: 'Estável' },
-      { nome: 'API Banco', cpu: 0, ram: 1, disco: 0, rede: 0, situacao: 'Estável' },
-      { nome: 'Gateway Pagamentos', cpu: 0, ram: 0, disco: 1, rede: 0, situacao: 'Estável' }
-    ],
-    moderados: { CPU: 3, RAM: 4, DISCO: 1, REDE: 3 },
-    criticos: { CPU: 3, RAM: 3, DISCO: 0, REDE: 4 }
-  },
-  '1d': {
-    tituloFin: 'Prejuízo Último Dia (24h)',
-    mesesEquivalentes: 1 / 30,
-    fatorDowntime: 0.0032,
-    labels: [
-      '00h', '01h', '02h', '03h', '04h', '05h', '06h', '07h',
-      '08h', '09h', '10h', '11h', '12h', '13h', '14h', '15h',
-      '16h', '17h', '18h', '19h', '20h', '21h', '22h', '23h'
-    ],
-    alertas: [0, 0, 0, 1, 0, 0, 1, 0, 2, 1, 0, 1, 2, 1, 0, 1, 0, 2, 1, 0, 1, 0, 1, 1],
-    downtimes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
-    tabela: [
-      { nome: 'Financeiro', cpu: 3, ram: 0, disco: 0, rede: 1, situacao: 'Crítico' },
-      { nome: 'Aplicação', cpu: 0, ram: 2, disco: 0, rede: 1, situacao: 'Moderado' },
-      { nome: 'Rota', cpu: 1, ram: 0, disco: 0, rede: 2, situacao: 'Downtime' },
-      { nome: 'Vendas', cpu: 0, ram: 0, disco: 0, rede: 1, situacao: 'Estável' },
-      { nome: 'API Banco', cpu: 0, ram: 0, disco: 0, rede: 0, situacao: 'Estável' },
-      { nome: 'Gateway Pagamentos', cpu: 0, ram: 0, disco: 0, rede: 0, situacao: 'Estável' }
-    ],
-    moderados: { CPU: 2, RAM: 1, DISCO: 0, REDE: 3 },
-    criticos: { CPU: 2, RAM: 1, DISCO: 0, REDE: 2 }
+  alvoSelecionadoModal: 'padrao',
+  valorPadraoSimulacao: null,
+  simulacaoPorInstancia: {},
+  atualizadoEm: null,
+  blocos: {
+    situacaoAtual: { ok: false, dados: null, erro: 'Carregando...' },
+    graficoTemporal: { ok: false, dados: null, erro: 'Carregando...' },
+    tabelaInstancias: { ok: false, dados: null, erro: 'Carregando...' },
+    componentes: { ok: false, dados: null, erro: 'Carregando...' },
+    prejuizoRequisicao: { ok: false, dados: null, erro: 'Carregando...' },
+    prejuizoFinanceiro: { ok: false, dados: null, erro: 'Carregando...' }
   }
 };
 
-// Referências dos gráficos Chart.js
 let graficoLinha = null;
 let graficoModerados = null;
 let graficoCriticos = null;
 let graficoBarraComponentes = null;
 let timerToast = null;
 
-function obterValorRequisicaoEfetivo(instancia) {
-  return instancia.precoReqPersonalizado != null
-    ? instancia.precoReqPersonalizado
-    : ESTADO.valorPadraoRequisicao;
+function escapeHtml(texto) {
+  return String(texto == null ? '' : texto)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-function obterMediaValorRequisicao() {
-  const soma = ESTADO.instancias.reduce((acc, inst) => acc + obterValorRequisicaoEfetivo(inst), 0);
-  return soma / ESTADO.instancias.length;
+function obterIdEmpresaSessao() {
+  const bruto = sessionStorage.getItem('FK_EMPRESA') || sessionStorage.getItem('ID_EMPRESA');
+  const num = Number(bruto);
+  return Number.isSafeInteger(num) && num > 0 ? num : null;
+}
+
+function definirErroCard(seletor, mensagem) {
+  const card = document.querySelector(seletor);
+  if (!card) return;
+  let overlay = card.querySelector('.kpi-erro-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.className = 'kpi-erro-overlay';
+    overlay.setAttribute('role', 'alert');
+    card.appendChild(overlay);
+  }
+  overlay.innerHTML = `
+    <span class="kpi-erro-icone" aria-hidden="true">!</span>
+    <strong class="kpi-erro-titulo">Indicador indisponível</strong>
+    <p class="kpi-erro-mensagem">${escapeHtml(mensagem || 'Não foi possível carregar este indicador.')}</p>
+  `;
+}
+
+function limparErroCard(seletor) {
+  const card = document.querySelector(seletor);
+  if (!card) return;
+  const overlay = card.querySelector('.kpi-erro-overlay');
+  if (overlay) overlay.remove();
 }
 
 function formatarMoedaCompacta(valor) {
-  const abs = Math.abs(valor);
-  const sinal = valor < 0 ? '-' : '';
+  const num = Number(valor) || 0;
+  const abs = Math.abs(num);
+  const sinal = num < 0 ? '-' : '';
   if (abs >= 1_000_000) {
     return `${sinal}US$ ${(abs / 1_000_000).toFixed(2).replace('.', ',')} MI`;
   }
@@ -193,257 +83,395 @@ function formatarMoedaCompacta(valor) {
 }
 
 function formatarPrecoReq(valor) {
-  return `US$ ${valor.toFixed(3).replace('.', ',')}`;
+  const num = Number(valor) || 0;
+  return `US$ ${num.toFixed(3).replace('.', ',')}`;
+}
+
+function obterInstanciasPricing() {
+  const bloco = ESTADO.blocos.prejuizoRequisicao;
+  if (!bloco || !bloco.ok || !bloco.dados || !Array.isArray(bloco.dados.instancias)) {
+    return [];
+  }
+  return bloco.dados.instancias;
+}
+
+function obterValorRequisicaoEfetivo(instancia) {
+  if (!instancia) return 0;
+  const sim = ESTADO.simulacaoPorInstancia[instancia.identificador];
+  if (sim != null) return sim;
+  if (ESTADO.valorPadraoSimulacao != null) return ESTADO.valorPadraoSimulacao;
+  return Number(instancia.rateUsed || 0);
+}
+
+function obterMediaValorRequisicao() {
+  const bloco = ESTADO.blocos.prejuizoRequisicao;
+  const instancias = obterInstanciasPricing();
+  if (instancias.length === 0) {
+    return ESTADO.valorPadraoSimulacao != null
+      ? ESTADO.valorPadraoSimulacao
+      : Number((bloco && bloco.dados && bloco.dados.mediaRateUsed) || 0);
+  }
+  const soma = instancias.reduce((acc, inst) => acc + obterValorRequisicaoEfetivo(inst), 0);
+  return soma / instancias.length;
 }
 
 function calcularCustosFinanceiros() {
-  const dadosPeriodo = DADOS_POR_PERIODO[ESTADO.filtroData];
-
-  // Custo mensal base das instâncias e perda mensal por downtime
-  const custoMensalInstancias = ESTADO.instancias.reduce((acc, i) => acc + i.custoMensalInstancia, 0);
-  const perdaMensalDowntime = ESTADO.instancias.reduce((acc, i) => {
-    return acc + i.reqPorMinuto * obterValorRequisicaoEfetivo(i) * i.downtimeMinMes;
-  }, 0);
-
-  // Valores anuais de referência (mock histórico)
-  const fatorHistorico = ESTADO.filtroBaseAnual === 'media_todos' ? 1.18 : 1.08;
-  const refAnualInstancias = custoMensalInstancias * 12 * fatorHistorico;
-  const refAnualDowntime = perdaMensalDowntime * 12 * (fatorHistorico + 0.08);
-
-  // Valores do período selecionado
-  const periodoInstancias = custoMensalInstancias * dadosPeriodo.mesesEquivalentes;
-  const periodoDowntime = perdaMensalDowntime * 12 * dadosPeriodo.fatorDowntime;
-
-  let valorReferencia = 0;
-  let valorPeriodo = 0;
-
-  if (ESTADO.filtroComposicaoFin === 'instancias') {
-    valorReferencia = refAnualInstancias;
-    valorPeriodo = periodoInstancias;
-  } else if (ESTADO.filtroComposicaoFin === 'downtime') {
-    valorReferencia = refAnualDowntime;
-    valorPeriodo = periodoDowntime;
-  } else {
-    valorReferencia = refAnualInstancias + refAnualDowntime;
-    valorPeriodo = periodoInstancias + periodoDowntime;
+  const blocoFin = ESTADO.blocos.prejuizoFinanceiro;
+  if (!blocoFin || !blocoFin.ok || !blocoFin.dados) {
+    return null;
   }
 
-  // Comparação proporcional ao número de meses equivalentes do período selecionado
-  const referenciaProporcional = valorReferencia * (dadosPeriodo.mesesEquivalentes / 12);
+  const dados = blocoFin.dados;
+  const comp = ESTADO.filtroComposicaoFin;
+  const base = ESTADO.filtroBaseAnual;
+
+  const refObj = (dados.referencias && dados.referencias[base]) || { instancias: 0, downtime: 0, total: 0 };
+  const perObj = dados.periodo || { instancias: 0, downtime: 0, total: 0 };
+
+  let valorReferencia = Number(refObj.total || 0);
+  let valorPeriodo = Number(perObj.total || 0);
+  if (comp === 'instancias') {
+    valorReferencia = Number(refObj.instancias || 0);
+    valorPeriodo = Number(perObj.instancias || 0);
+  } else if (comp === 'downtime') {
+    valorReferencia = Number(refObj.downtime || 0);
+    valorPeriodo = Number(perObj.downtime || 0);
+  }
+
+  const meses = Number(dados.mesesEquivalentes || 6);
+  const referenciaProporcional = valorReferencia * (meses / 12);
   const variacaoPct = referenciaProporcional > 0
     ? ((valorPeriodo - referenciaProporcional) / referenciaProporcional) * 100
     : 0;
 
   return {
+    possuiDados: Boolean(dados.possuiDados),
+    temRefDisponivel: base === 'media_todos' ? Boolean(dados.possuiDados) : Boolean(refObj.possuiDados),
     valorReferencia,
     valorPeriodo,
     variacaoPct,
-    tituloPeriodo: dadosPeriodo.tituloFin
+    tituloPeriodo: dados.tituloPeriodo || 'Prejuízo no Período'
   };
 }
 
 function renderizarSituacaoAtual() {
-  const emAlerta = ESTADO.instancias.filter(i => i.situacaoAtual === 'alerta');
-  const emDowntime = ESTADO.instancias.filter(i => i.situacaoAtual === 'downtime');
-  const totalProblemas = emAlerta.length + emDowntime.length;
-
-  document.getElementById('badgeProblemas').textContent =
-    `COM PROBLEMAS: ${totalProblemas}/${ESTADO.instancias.length}`;
-  document.getElementById('qtdEmAlerta').textContent = emAlerta.length;
-  document.getElementById('qtdDowntime').textContent = emDowntime.length;
-
-  const preencherLista = (elId, lista, vazioMsg) => {
-    const ul = document.getElementById(elId);
-    if (!lista.length) {
-      ul.innerHTML = `<li><span>${vazioMsg}</span></li>`;
+  const seletor = '.card-situacao';
+  try {
+    const bloco = ESTADO.blocos.situacaoAtual;
+    if (!bloco || !bloco.ok || !bloco.dados) {
+      definirErroCard(seletor, (bloco && bloco.erro) || 'Falha ao carregar situação atual das instâncias.');
       return;
     }
-    ul.innerHTML = lista.map(inst => `
-      <li>
-        <strong>${inst.nome} (${inst.identificador})</strong>
-        <span>${inst.detalheSituacao}</span>
-      </li>
-    `).join('');
-  };
 
-  preencherLista('listaInstanciasAlerta', emAlerta, 'Nenhuma instância em alerta no momento.');
-  preencherLista('listaInstanciasDowntime', emDowntime, 'Nenhuma instância em downtime no momento.');
+    limparErroCard(seletor);
+    const { totalAtivas, totalProblemas, emAlerta, emDowntime } = bloco.dados;
+
+    document.getElementById('badgeProblemas').textContent =
+      `COM PROBLEMAS: ${totalProblemas}/${totalAtivas}`;
+    document.getElementById('qtdEmAlerta').textContent = emAlerta.length;
+    document.getElementById('qtdDowntime').textContent = emDowntime.length;
+
+    const preencherLista = (elId, lista, vazioMsg) => {
+      const ul = document.getElementById(elId);
+      if (!lista.length) {
+        ul.innerHTML = `<li><span>${escapeHtml(vazioMsg)}</span></li>`;
+        return;
+      }
+      ul.innerHTML = lista.map(inst => `
+        <li>
+          <strong>${escapeHtml(inst.nome)} (${escapeHtml(inst.identificador)})</strong>
+          <span>${escapeHtml(inst.detalheSituacao)}</span>
+        </li>
+      `).join('');
+    };
+
+    preencherLista('listaInstanciasAlerta', emAlerta, 'Nenhuma instância em alerta no momento.');
+    preencherLista('listaInstanciasDowntime', emDowntime, 'Nenhuma instância com possível downtime no momento.');
+  } catch (erro) {
+    console.error('[central-status] Erro em Situação Atual:', erro);
+    definirErroCard(seletor, 'Erro ao renderizar a situação atual das instâncias.');
+  }
 }
 
 function renderizarPrejuizoRequisicao() {
-  const media = obterMediaValorRequisicao();
-  const qtdPersonalizadas = ESTADO.instancias.filter(i => i.precoReqPersonalizado != null).length;
+  const seletor = '.card-requisicao';
+  try {
+    const bloco = ESTADO.blocos.prejuizoRequisicao;
+    if (!bloco || !bloco.ok || !bloco.dados) {
+      definirErroCard(seletor, (bloco && bloco.erro) || 'Falha ao ler preço por requisição no Bucket Gold.');
+      return;
+    }
 
-  document.getElementById('valorMedioRequisicao').textContent = formatarPrecoReq(media);
-  document.getElementById('resumoPersonalizacaoReq').textContent = qtdPersonalizadas > 0
-    ? `${qtdPersonalizadas} instância(s) personalizada(s) • padrão ${formatarPrecoReq(ESTADO.valorPadraoRequisicao)}`
-    : `Valor padrão ativo (${formatarPrecoReq(ESTADO.valorPadraoRequisicao)})`;
+    limparErroCard(seletor);
+    const dados = bloco.dados;
+    const instancias = obterInstanciasPricing();
+
+    if (!dados.possuiDados) {
+      document.getElementById('valorMedioRequisicao').textContent = formatarPrecoReq(0);
+      document.getElementById('resumoPersonalizacaoReq').textContent =
+        'Aguardando dados do pricing.py no Bucket Gold';
+      return;
+    }
+
+    const media = obterMediaValorRequisicao();
+    const qtdSimuladas = Object.keys(ESTADO.simulacaoPorInstancia).length;
+
+    document.getElementById('valorMedioRequisicao').textContent = formatarPrecoReq(media);
+    document.getElementById('resumoPersonalizacaoReq').textContent = qtdSimuladas > 0
+      ? `${qtdSimuladas} simulação(ões) ativa(s) • base Gold (${instancias.length} instâncias)`
+      : `Média apurada no Bucket Gold (${instancias.length} instância${instancias.length === 1 ? '' : 's'})`;
+  } catch (erro) {
+    console.error('[central-status] Erro em Prejuízo por Requisição:', erro);
+    definirErroCard(seletor, 'Erro ao renderizar o prejuízo por requisição.');
+  }
 }
 
 function renderizarPrejuizoFinanceiro() {
-  const { valorReferencia, valorPeriodo, variacaoPct, tituloPeriodo } = calcularCustosFinanceiros();
+  const seletor = '.card-financeiro';
+  try {
+    const bloco = ESTADO.blocos.prejuizoFinanceiro;
+    if (!bloco || !bloco.ok || !bloco.dados) {
+      definirErroCard(seletor, (bloco && bloco.erro) || 'Falha ao ler prejuízo financeiro no Bucket Gold.');
+      return;
+    }
 
-  const tituloBase = ESTADO.filtroBaseAnual === 'media_todos'
-    ? 'Média Anual'
-    : 'Prejuízo Ano Anterior';
+    limparErroCard(seletor);
+    const resultado = calcularCustosFinanceiros();
+    if (!resultado) {
+      definirErroCard(seletor, 'Dados financeiros indisponíveis.');
+      return;
+    }
 
-  const textoComposicaoMap = {
-    total: 'Prejuízo total',
-    instancias: 'Apenas custo das instâncias',
-    downtime: 'Apenas perda por downtime'
-  };
-  const textoComp = textoComposicaoMap[ESTADO.filtroComposicaoFin];
+    const { possuiDados, temRefDisponivel, valorReferencia, valorPeriodo, variacaoPct, tituloPeriodo } = resultado;
+    const tituloBase = ESTADO.filtroBaseAnual === 'media_todos'
+      ? 'Média Anual'
+      : 'Prejuízo Ano Anterior';
 
-  document.getElementById('tituloFinReferencia').textContent = tituloBase;
-  document.getElementById('tituloFinPeriodo').textContent = tituloPeriodo;
-  document.getElementById('valorFinReferencia').textContent = formatarMoedaCompacta(valorReferencia);
-  document.getElementById('valorFinPeriodo').textContent = formatarMoedaCompacta(valorPeriodo);
-  document.getElementById('tagComposicaoEsq').textContent = textoComp;
-  document.getElementById('tagComposicaoDir').textContent = textoComp;
+    const textoComposicaoMap = {
+      total: 'Prejuízo total',
+      instancias: 'Apenas custo das instâncias',
+      downtime: 'Apenas perda por downtime'
+    };
+    const textoComp = textoComposicaoMap[ESTADO.filtroComposicaoFin];
 
-  const pill = document.getElementById('pillComparativo');
-  const sinal = variacaoPct > 0 ? '+' : '';
-  const sufixo = ESTADO.filtroBaseAnual === 'media_todos' ? 'Média Anual' : 'Ano Anterior';
-  pill.textContent = `${sinal}${Math.round(variacaoPct)}% ~ ${sufixo}`;
-  pill.classList.toggle('positiva', variacaoPct <= 0);
-  pill.classList.toggle('negativa', variacaoPct > 0);
+    document.getElementById('tituloFinReferencia').textContent = tituloBase;
+    document.getElementById('tituloFinPeriodo').textContent = tituloPeriodo;
+    document.getElementById('valorFinReferencia').textContent = temRefDisponivel
+      ? formatarMoedaCompacta(valorReferencia)
+      : 'Sem histórico';
+    document.getElementById('valorFinPeriodo').textContent = possuiDados
+      ? formatarMoedaCompacta(valorPeriodo)
+      : 'US$ 0,00';
+    document.getElementById('tagComposicaoEsq').textContent = textoComp;
+    document.getElementById('tagComposicaoDir').textContent = textoComp;
 
-  document.getElementById('pillImpactoPeriodo').textContent = `-${formatarMoedaCompacta(valorPeriodo)}`;
+    const pill = document.getElementById('pillComparativo');
+    const sufixo = ESTADO.filtroBaseAnual === 'media_todos' ? 'Média Anual' : 'Ano Anterior';
+    if (!temRefDisponivel || valorReferencia <= 0) {
+      pill.textContent = `-- ~ ${sufixo}`;
+      pill.classList.add('positiva');
+      pill.classList.remove('negativa');
+    } else {
+      const sinal = variacaoPct > 0 ? '+' : '';
+      pill.textContent = `${sinal}${Math.round(variacaoPct)}% ~ ${sufixo}`;
+      pill.classList.toggle('positiva', variacaoPct <= 0);
+      pill.classList.toggle('negativa', variacaoPct > 0);
+    }
 
-  document.getElementById('chipReferenciaAtiva').textContent =
-    `Base: ${ESTADO.filtroBaseAnual === 'media_todos' ? 'Média Todos os anos' : 'Prejuízo Ano Anterior'}`;
-  document.getElementById('chipComposicaoAtiva').textContent = `Escopo: ${textoComp}`;
+    document.getElementById('chipReferenciaAtiva').textContent =
+      `Base: ${ESTADO.filtroBaseAnual === 'media_todos' ? 'Média Todos os anos' : 'Prejuízo Ano Anterior'}`;
+    document.getElementById('chipComposicaoAtiva').textContent = `Escopo: ${textoComp}`;
+  } catch (erro) {
+    console.error('[central-status] Erro em Prejuízo Financeiro:', erro);
+    definirErroCard(seletor, 'Erro ao renderizar o prejuízo financeiro.');
+  }
+}
+
+function atualizarPillImpactoGrafico() {
+  const pillImpacto = document.getElementById('pillImpactoPeriodo');
+  if (!pillImpacto) return;
+  try {
+    const fin = calcularCustosFinanceiros();
+    if (!fin) {
+      pillImpacto.textContent = 'Financeiro indisponível';
+      return;
+    }
+    pillImpacto.textContent = (fin.possuiDados && fin.valorPeriodo > 0)
+      ? `-${formatarMoedaCompacta(fin.valorPeriodo)}`
+      : 'US$ 0,00';
+  } catch (_erro) {
+    pillImpacto.textContent = '--';
+  }
 }
 
 function renderizarTabelaInstancias() {
-  const dados = DADOS_POR_PERIODO[ESTADO.filtroData];
-  const tbody = document.getElementById('corpoTabelaInstancias');
+  const seletor = '.card-tabela';
+  try {
+    const bloco = ESTADO.blocos.tabelaInstancias;
+    if (!bloco || !bloco.ok || !Array.isArray(bloco.dados)) {
+      definirErroCard(seletor, (bloco && bloco.erro) || 'Falha ao carregar resumo por instância.');
+      return;
+    }
 
-  const classeSituacao = {
-    'Crítico': 'critico',
-    'Moderado': 'moderado',
-    'Downtime': 'downtime',
-    'Estável': 'estavel'
-  };
+    limparErroCard(seletor);
+    const tbody = document.getElementById('corpoTabelaInstancias');
+    const linhas = bloco.dados;
 
-  tbody.innerHTML = dados.tabela.map(row => {
-    const total = row.cpu + row.ram + row.disco + row.rede;
-    const classe = classeSituacao[row.situacao] || 'estavel';
-    return `
-      <tr>
-        <td><strong>${row.nome}</strong></td>
-        <td>${row.cpu}</td>
-        <td>${row.ram}</td>
-        <td>${row.disco}</td>
-        <td>${row.rede}</td>
-        <td><strong>${total}</strong></td>
-        <td><span class="badge-situacao ${classe}">${row.situacao}</span></td>
-      </tr>
-    `;
-  }).join('');
+    if (!linhas.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align:center; padding:18px; color:#64748b;">
+            Nenhuma instância cadastrada para esta empresa.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    const classeSituacao = {
+      'Crítico': 'critico',
+      'Moderado': 'moderado',
+      'Possível Downtime': 'downtime',
+      'Downtime': 'downtime',
+      'Estável': 'estavel',
+      'Inativa': 'inativa'
+    };
+
+    tbody.innerHTML = linhas.map(row => {
+      const total = Number(row.cpu || 0) + Number(row.ram || 0) + Number(row.disco || 0) + Number(row.rede || 0);
+      const situacaoTexto = row.situacao === 'Downtime' ? 'Possível Downtime' : (row.situacao || 'Estável');
+      const classe = classeSituacao[situacaoTexto] || 'estavel';
+      return `
+        <tr>
+          <td><strong>${escapeHtml(row.nome)}</strong></td>
+          <td>${Number(row.cpu || 0)}</td>
+          <td>${Number(row.ram || 0)}</td>
+          <td>${Number(row.disco || 0)}</td>
+          <td>${Number(row.rede || 0)}</td>
+          <td><strong>${total}</strong></td>
+          <td><span class="badge-situacao ${classe}">${escapeHtml(situacaoTexto)}</span></td>
+        </tr>
+      `;
+    }).join('');
+  } catch (erro) {
+    console.error('[central-status] Erro em Resumo por Instância:', erro);
+    definirErroCard(seletor, 'Erro ao renderizar o resumo por instância.');
+  }
 }
 
 function renderizarGraficoLinha() {
-  const dados = DADOS_POR_PERIODO[ESTADO.filtroData];
-  const totalAlertas = dados.alertas.reduce((acc, v) => acc + v, 0);
-  const totalDowntimes = dados.downtimes.reduce((acc, v) => acc + v, 0);
+  const seletor = '.card-linha';
+  try {
+    const bloco = ESTADO.blocos.graficoTemporal;
+    if (!bloco || !bloco.ok || !bloco.dados) {
+      definirErroCard(seletor, (bloco && bloco.erro) || 'Falha ao carregar o histórico de alertas e possíveis downtimes.');
+      return;
+    }
 
-  document.getElementById('totalAlertasPeriodo').textContent = totalAlertas;
-  document.getElementById('totalDowntimesPeriodo').textContent = totalDowntimes;
+    limparErroCard(seletor);
+    const dados = bloco.dados;
+    atualizarPillImpactoGrafico();
 
-  if (typeof Chart === 'undefined') return;
-  const ctx = document.getElementById('graficoAlertasDowntimes');
-  if (!ctx) return;
+    document.getElementById('totalAlertasPeriodo').textContent = Number(dados.totalAlertas || 0);
+    document.getElementById('totalDowntimesPeriodo').textContent = Number(dados.totalDowntimes || 0);
 
-  if (graficoLinha) {
-    graficoLinha.destroy();
-  }
+    if (typeof Chart === 'undefined') return;
+    const ctx = document.getElementById('graficoAlertasDowntimes');
+    if (!ctx) return;
 
-  graficoLinha = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: dados.labels,
-      datasets: [
-        {
-          label: 'Alertas',
-          data: dados.alertas,
-          borderColor: '#e63946',
-          backgroundColor: 'rgba(230, 57, 70, 0.12)',
-          borderWidth: 2,
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          tension: 0.15,
-          fill: false
-        },
-        {
-          label: 'Downtimes',
-          data: dados.downtimes,
-          borderColor: '#5c1218',
-          backgroundColor: 'rgba(92, 18, 24, 0.12)',
-          borderWidth: 2,
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          tension: 0.15,
-          fill: false
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#14213d',
-          titleFont: { family: 'Inter', size: 12 },
-          bodyFont: { family: 'Inter', size: 12 }
-        }
-      },
-      scales: {
-        x: {
-          title: {
-            display: true,
-            text: ESTADO.filtroData === '1d' ? 'Horário (1h)' : 'Período',
-            color: '#475569',
-            font: { family: 'Inter', size: 11, weight: '600' }
+    if (graficoLinha) {
+      graficoLinha.destroy();
+    }
+
+    graficoLinha = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: dados.labels || [],
+        datasets: [
+          {
+            label: 'Alertas',
+            data: dados.alertas || [],
+            borderColor: '#e63946',
+            backgroundColor: 'rgba(230, 57, 70, 0.12)',
+            borderWidth: 2,
+            pointRadius: 3,
+            pointHoverRadius: 5,
+            tension: 0.15,
+            fill: false
           },
-          grid: { display: false },
-          ticks: {
-            color: '#64748b',
-            font: { family: 'Inter', size: 10 },
-            maxRotation: 0,
-            autoSkip: true
+          {
+            label: 'Possível Downtime',
+            data: dados.downtimes || [],
+            borderColor: '#5c1218',
+            backgroundColor: 'rgba(92, 18, 24, 0.12)',
+            borderWidth: 2,
+            pointRadius: 3,
+            pointHoverRadius: 5,
+            tension: 0.15,
+            fill: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#14213d',
+            titleFont: { family: 'Inter', size: 12 },
+            bodyFont: { family: 'Inter', size: 12 }
           }
         },
-        y: {
-          beginAtZero: true,
-          title: {
-            display: true,
-            text: 'Quantidade',
-            color: '#475569',
-            font: { family: 'Inter', size: 11, weight: '600' }
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: ESTADO.filtroData === '1d' ? 'Horário (1h)' : 'Período',
+              color: '#475569',
+              font: { family: 'Inter', size: 11, weight: '600' }
+            },
+            grid: { display: false },
+            ticks: {
+              color: '#64748b',
+              font: { family: 'Inter', size: 10 },
+              maxRotation: 0,
+              autoSkip: true
+            }
           },
-          grid: { color: '#e9eef6' },
-          ticks: {
-            precision: 0,
-            color: '#64748b',
-            font: { family: 'Inter', size: 10 }
+          y: {
+            beginAtZero: true,
+            title: {
+              display: true,
+              text: 'Abertos no período',
+              color: '#475569',
+              font: { family: 'Inter', size: 11, weight: '600' }
+            },
+            grid: { color: '#e9eef6' },
+            ticks: {
+              precision: 0,
+              color: '#64748b',
+              font: { family: 'Inter', size: 10 }
+            }
           }
         }
       }
-    }
-  });
+    });
+  } catch (erro) {
+    console.error('[central-status] Erro no Gráfico Temporal:', erro);
+    definirErroCard(seletor, 'Erro ao renderizar o gráfico temporal de alertas.');
+  }
 }
 
 function renderizarLegendaRosca(elId, objDados) {
   const ul = document.getElementById(elId);
   const componentes = ['CPU', 'RAM', 'DISCO', 'REDE'];
-  const total = componentes.reduce((acc, c) => acc + objDados[c], 0) || 1;
+  const somaReal = componentes.reduce((acc, c) => acc + Number(objDados[c] || 0), 0);
 
   ul.innerHTML = componentes.map(comp => {
-    const val = objDados[comp];
-    const pct = ((val / total) * 100).toFixed(1);
+    const val = Number(objDados[comp] || 0);
+    const pct = somaReal > 0 ? ((val / somaReal) * 100).toFixed(1) : '0.0';
     return `
       <li>
         <span class="cor-legenda" style="background: ${CORES_COMPONENTES[comp]}"></span>
@@ -463,13 +491,16 @@ function criarOuAtualizarRosca(instanciaAnterior, canvasId, objDados) {
   }
 
   const ordem = ['CPU', 'RAM', 'DISCO', 'REDE'];
+  const valores = ordem.map(c => Number(objDados[c] || 0));
+  const soma = valores.reduce((a, b) => a + b, 0);
+
   return new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: ordem,
+      labels: soma > 0 ? ordem : ['Sem alertas'],
       datasets: [{
-        data: ordem.map(c => objDados[c]),
-        backgroundColor: ordem.map(c => CORES_COMPONENTES[c]),
+        data: soma > 0 ? valores : [1],
+        backgroundColor: soma > 0 ? ordem.map(c => CORES_COMPONENTES[c]) : ['#e2e8f0'],
         borderWidth: 2,
         borderColor: '#f8faff'
       }]
@@ -483,7 +514,7 @@ function criarOuAtualizarRosca(instanciaAnterior, canvasId, objDados) {
         tooltip: {
           backgroundColor: '#14213d',
           callbacks: {
-            label: context => ` ${context.label}: ${context.parsed}`
+            label: context => soma > 0 ? ` ${context.label}: ${context.parsed}` : ' Nenhum alerta no período'
           }
         }
       }
@@ -492,77 +523,89 @@ function criarOuAtualizarRosca(instanciaAnterior, canvasId, objDados) {
 }
 
 function renderizarGraficosComponentes() {
-  const dados = DADOS_POR_PERIODO[ESTADO.filtroData];
-  const { moderados, criticos } = dados;
+  const seletor = '.card-componentes';
+  try {
+    const bloco = ESTADO.blocos.componentes;
+    if (!bloco || !bloco.ok || !bloco.dados) {
+      definirErroCard(seletor, (bloco && bloco.erro) || 'Falha ao carregar distribuição por componente.');
+      return;
+    }
 
-  const totalMod = Object.values(moderados).reduce((a, b) => a + b, 0);
-  const totalCrit = Object.values(criticos).reduce((a, b) => a + b, 0);
+    limparErroCard(seletor);
+    const { moderados, criticos } = bloco.dados;
 
-  document.getElementById('totalAlertasModerados').textContent = totalMod;
-  document.getElementById('totalAlertasCriticos').textContent = totalCrit;
+    const totalMod = Object.values(moderados).reduce((a, b) => a + Number(b || 0), 0);
+    const totalCrit = Object.values(criticos).reduce((a, b) => a + Number(b || 0), 0);
 
-  renderizarLegendaRosca('legendaModerados', moderados);
-  renderizarLegendaRosca('legendaCriticos', criticos);
+    document.getElementById('totalAlertasModerados').textContent = totalMod;
+    document.getElementById('totalAlertasCriticos').textContent = totalCrit;
 
-  graficoModerados = criarOuAtualizarRosca(graficoModerados, 'graficoModerados', moderados);
-  graficoCriticos = criarOuAtualizarRosca(graficoCriticos, 'graficoCriticos', criticos);
+    renderizarLegendaRosca('legendaModerados', moderados);
+    renderizarLegendaRosca('legendaCriticos', criticos);
 
-  if (typeof Chart === 'undefined') return;
-  const ctxBarra = document.getElementById('graficoBarraComponentes');
-  if (!ctxBarra) return;
+    graficoModerados = criarOuAtualizarRosca(graficoModerados, 'graficoModerados', moderados);
+    graficoCriticos = criarOuAtualizarRosca(graficoCriticos, 'graficoCriticos', criticos);
 
-  if (graficoBarraComponentes) {
-    graficoBarraComponentes.destroy();
-  }
+    if (typeof Chart === 'undefined') return;
+    const ctxBarra = document.getElementById('graficoBarraComponentes');
+    if (!ctxBarra) return;
 
-  const ordemBarra = ['REDE', 'DISCO', 'RAM', 'CPU'];
-  const valoresBarra = ordemBarra.map(comp => moderados[comp] + criticos[comp]);
+    if (graficoBarraComponentes) {
+      graficoBarraComponentes.destroy();
+    }
 
-  graficoBarraComponentes = new Chart(ctxBarra, {
-    type: 'bar',
-    data: {
-      labels: ordemBarra,
-      datasets: [{
-        label: 'Total de Alertas',
-        data: valoresBarra,
-        backgroundColor: '#ff571a',
-        borderRadius: 6,
-        barThickness: 26
-      }]
-    },
-    options: {
-      indexAxis: 'y',
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#14213d',
-          callbacks: {
-            label: ctx => ` ${ctx.parsed.x} alertas`
-          }
-        }
+    const ordemBarra = ['REDE', 'DISCO', 'RAM', 'CPU'];
+    const valoresBarra = ordemBarra.map(comp => Number(moderados[comp] || 0) + Number(criticos[comp] || 0));
+
+    graficoBarraComponentes = new Chart(ctxBarra, {
+      type: 'bar',
+      data: {
+        labels: ordemBarra,
+        datasets: [{
+          label: 'Total de Alertas',
+          data: valoresBarra,
+          backgroundColor: '#ff571a',
+          borderRadius: 6,
+          barThickness: 26
+        }]
       },
-      scales: {
-        x: {
-          beginAtZero: true,
-          grid: { color: '#eef2f8' },
-          ticks: {
-            precision: 0,
-            color: '#64748b',
-            font: { family: 'Inter', size: 11 }
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#14213d',
+            callbacks: {
+              label: ctx => ` ${ctx.parsed.x} alertas`
+            }
           }
         },
-        y: {
-          grid: { display: false },
-          ticks: {
-            color: '#1e293b',
-            font: { family: 'Inter', size: 11, weight: '600' }
+        scales: {
+          x: {
+            beginAtZero: true,
+            grid: { color: '#eef2f8' },
+            ticks: {
+              precision: 0,
+              color: '#64748b',
+              font: { family: 'Inter', size: 11 }
+            }
+          },
+          y: {
+            grid: { display: false },
+            ticks: {
+              color: '#1e293b',
+              font: { family: 'Inter', size: 11, weight: '600' }
+            }
           }
         }
       }
-    }
-  });
+    });
+  } catch (erro) {
+    console.error('[central-status] Erro em Alertas por Componente:', erro);
+    definirErroCard(seletor, 'Erro ao renderizar alertas por componente.');
+  }
 }
 
 function renderizarTudo() {
@@ -574,40 +617,75 @@ function renderizarTudo() {
   renderizarGraficosComponentes();
 }
 
-// Pop-up estilo Alteração de Cargos (permissoes.html)
+async function carregarDadosCentralStatus(forcarAtualizacao = false) {
+  const idEmpresa = obterIdEmpresaSessao();
+  if (!idEmpresa) {
+    const msg = 'Empresa não identificada na sessão. Faça login novamente.';
+    Object.keys(ESTADO.blocos).forEach(k => {
+      ESTADO.blocos[k] = { ok: false, dados: null, erro: msg };
+    });
+    renderizarTudo();
+    return;
+  }
+
+  try {
+    const url = `/central-status/dados/${encodeURIComponent(idEmpresa)}?periodo=${encodeURIComponent(ESTADO.filtroData)}${forcarAtualizacao ? '&atualizar=1' : ''}`;
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`Erro ao consultar dados da Central de Status (HTTP ${resp.status}).`);
+    }
+    const payload = await resp.json();
+    ESTADO.atualizadoEm = payload.atualizadoEm || new Date().toISOString();
+    if (payload && payload.blocos) {
+      ESTADO.blocos = payload.blocos;
+    }
+  } catch (erro) {
+    console.error('[central-status] Falha geral ao buscar dados:', erro);
+    const msg = erro.message || 'Falha de comunicação com o servidor.';
+    Object.keys(ESTADO.blocos).forEach(k => {
+      ESTADO.blocos[k] = { ok: false, dados: null, erro: msg };
+    });
+  }
+
+  renderizarTudo();
+}
+
+// Pop-up informativo/simulação de Prejuízo por Requisição (valores oficiais calculados pelo pricing.py)
 function renderizarListaModalReq() {
   const container = document.getElementById('listaInstanciasModal');
   const selecionado = ESTADO.alvoSelecionadoModal;
+  const media = obterMediaValorRequisicao();
+  const instancias = obterInstanciasPricing();
 
   const itemPadrao = `
     <label class="instancia-item-modal">
       <div class="instancia-info-modal">
         <div class="instancia-avatar-modal padrao">ALL</div>
         <div class="instancia-texto-modal">
-          <div><b>Valor Padrão Global</b></div>
-          <div><b>Valor atual:</b> ${formatarPrecoReq(ESTADO.valorPadraoRequisicao)} / req</div>
+          <div><b>Média do Bucket Gold</b></div>
+          <div><b>Valor atual:</b> ${formatarPrecoReq(media)} / req</div>
         </div>
       </div>
       <input type="radio" name="instanciaReq" class="radio-estilo" value="padrao" ${selecionado === 'padrao' ? 'checked' : ''} />
     </label>
   `;
 
-  const itensInstancias = ESTADO.instancias.map(inst => {
-    const iniciais = inst.nome.slice(0, 2).toUpperCase();
-    const personalizado = inst.precoReqPersonalizado != null;
+  const itensInstancias = instancias.map(inst => {
+    const iniciais = String(inst.nome || 'IN').slice(0, 2).toUpperCase();
+    const personalizado = ESTADO.simulacaoPorInstancia[inst.identificador] != null;
     const valorAtual = obterValorRequisicaoEfetivo(inst);
-    const badgeCustom = personalizado ? '<span class="badge-custom-req">(Personalizado)</span>' : '';
+    const badgeCustom = personalizado ? '<span class="badge-custom-req">(Simulado)</span>' : '';
 
     return `
       <label class="instancia-item-modal">
         <div class="instancia-info-modal">
-          <div class="instancia-avatar-modal">${iniciais}</div>
+          <div class="instancia-avatar-modal">${escapeHtml(iniciais)}</div>
           <div class="instancia-texto-modal">
-            <div><b>Instância:</b> ${inst.nome}${badgeCustom}</div>
-            <div><b>ID:</b> ${inst.identificador} &bull; <b>Valor:</b> ${formatarPrecoReq(valorAtual)}</div>
+            <div><b>Instância:</b> ${escapeHtml(inst.nome)}${badgeCustom}</div>
+            <div><b>ID:</b> ${escapeHtml(inst.identificador)} &bull; <b>Valor:</b> ${formatarPrecoReq(valorAtual)}</div>
           </div>
         </div>
-        <input type="radio" name="instanciaReq" class="radio-estilo" value="${inst.id}" ${selecionado === inst.id ? 'checked' : ''} />
+        <input type="radio" name="instanciaReq" class="radio-estilo" value="${escapeHtml(inst.identificador)}" ${selecionado === inst.identificador ? 'checked' : ''} />
       </label>
     `;
   }).join('');
@@ -623,12 +701,12 @@ function atualizarPainelEdicaoModalReq() {
   const btnRestaurar = document.getElementById('btnRestaurarPadraoReq');
 
   if (alvo === 'padrao') {
-    nomeAlvoEl.textContent = 'Valor Padrão Global (Todas as instâncias sem personalização)';
-    iptValor.value = ESTADO.valorPadraoRequisicao.toFixed(3);
+    nomeAlvoEl.textContent = 'Média do Bucket Gold (Simulação visual)';
+    iptValor.value = obterMediaValorRequisicao().toFixed(3);
     wrapPadrao.style.display = 'block';
     btnRestaurar.style.display = 'none';
   } else {
-    const inst = ESTADO.instancias.find(i => i.id === alvo);
+    const inst = obterInstanciasPricing().find(i => i.identificador === alvo);
     if (!inst) return;
     nomeAlvoEl.textContent = `${inst.nome} (${inst.identificador})`;
     iptValor.value = obterValorRequisicaoEfetivo(inst).toFixed(3);
@@ -643,20 +721,33 @@ function atualizarPreviewImpactoModal() {
   const alvo = ESTADO.alvoSelecionadoModal;
   const val = parseFloat(document.getElementById('iptValorRequisicao').value) || 0;
   const resumoEl = document.getElementById('resumoImpactoInstancia');
+  const instancias = obterInstanciasPricing();
+
+  if (!instancias.length) {
+    resumoEl.textContent = 'Aguardando o primeiro processamento do pricing.py no Bucket Gold.';
+    return;
+  }
 
   if (alvo === 'padrao') {
-    const reqTotalMin = ESTADO.instancias.reduce((acc, i) => acc + i.reqPorMinuto, 0);
+    const reqTotalMin = instancias.reduce((acc, i) => acc + Number(i.qtdMediaEstablished || 0), 0);
     const perdaMin = reqTotalMin * val;
-    resumoEl.textContent = `Tráfego total: ${reqTotalMin.toLocaleString('pt-BR')} req/min • Impacto por min em queda total: ${formatarMoedaCompacta(perdaMin)}/min.`;
+    resumoEl.textContent = `Média Gold: ${reqTotalMin.toLocaleString('pt-BR')} conexões/min • Impacto por min em queda total: ${formatarMoedaCompacta(perdaMin)}/min (cálculo oficial pelo pricing.py).`;
   } else {
-    const inst = ESTADO.instancias.find(i => i.id === alvo);
+    const inst = instancias.find(i => i.identificador === alvo);
     if (!inst) return;
-    const perdaMes = inst.reqPorMinuto * val * inst.downtimeMinMes;
-    resumoEl.textContent = `${inst.reqPorMinuto.toLocaleString('pt-BR')} req/min • Perda estimada (${inst.downtimeMinMes} min downtime/mês): ${formatarMoedaCompacta(perdaMes)}.`;
+    const est = Number(inst.qtdMediaEstablished || 0);
+    const downtimeMin = Number(inst.downtimeMinutos || 0);
+    const perdaSimulada = est * val * downtimeMin;
+    resumoEl.textContent = `${est.toLocaleString('pt-BR')} conexões/min • Último downtime (${downtimeMin} min): ${formatarMoedaCompacta(perdaSimulada)} (oficial Gold: ${formatarMoedaCompacta(inst.prejuizoDowntimeUltimoDia)}).`;
   }
 }
 
 function abrirModalRequisicao() {
+  const bloco = ESTADO.blocos.prejuizoRequisicao;
+  if (!bloco || !bloco.ok) {
+    exibirToast('Dados do Bucket Gold indisponíveis para detalhamento.');
+    return;
+  }
   renderizarListaModalReq();
   atualizarPainelEdicaoModalReq();
   document.getElementById('modalPrejuizoReq').hidden = false;
@@ -674,87 +765,99 @@ function salvarAlteracaoRequisicao() {
   }
 
   if (ESTADO.alvoSelecionadoModal === 'padrao') {
-    const padraoAnterior = ESTADO.valorPadraoRequisicao;
     const aplicarTodas = document.getElementById('chkAplicarPadrao').checked;
-    ESTADO.valorPadraoRequisicao = val;
-    if (!aplicarTodas) {
-      // Se desmarcado, preserva o valor anterior nas instâncias que ainda não tinham personalização
-      ESTADO.instancias.forEach(inst => {
-        if (inst.precoReqPersonalizado == null) {
-          inst.precoReqPersonalizado = padraoAnterior;
-        }
-      });
+    ESTADO.valorPadraoSimulacao = val;
+    if (aplicarTodas) {
+      ESTADO.simulacaoPorInstancia = {};
     }
-    exibirToast(`Valor padrão atualizado para ${formatarPrecoReq(val)}.`);
+    exibirToast(`Simulação visual atualizada para ${formatarPrecoReq(val)} (cálculo oficial permanece no pricing.py).`);
   } else {
-    const inst = ESTADO.instancias.find(i => i.id === ESTADO.alvoSelecionadoModal);
+    const inst = obterInstanciasPricing().find(i => i.identificador === ESTADO.alvoSelecionadoModal);
     if (inst) {
-      inst.precoReqPersonalizado = val;
-      exibirToast(`${inst.nome}: valor atualizado para ${formatarPrecoReq(val)}.`);
+      ESTADO.simulacaoPorInstancia[inst.identificador] = val;
+      exibirToast(`${inst.nome}: simulação visual ajustada para ${formatarPrecoReq(val)}.`);
     }
   }
 
   renderizarListaModalReq();
   atualizarPainelEdicaoModalReq();
   renderizarPrejuizoRequisicao();
-  renderizarPrejuizoFinanceiro();
 }
 
 function restaurarPadraoInstancia() {
-  const inst = ESTADO.instancias.find(i => i.id === ESTADO.alvoSelecionadoModal);
+  const inst = obterInstanciasPricing().find(i => i.identificador === ESTADO.alvoSelecionadoModal);
   if (!inst) return;
-  inst.precoReqPersonalizado = null;
+  delete ESTADO.simulacaoPorInstancia[inst.identificador];
   renderizarListaModalReq();
   atualizarPainelEdicaoModalReq();
   renderizarPrejuizoRequisicao();
-  renderizarPrejuizoFinanceiro();
-  exibirToast(`${inst.nome} voltou a utilizar o valor padrão (${formatarPrecoReq(ESTADO.valorPadraoRequisicao)}).`);
+  exibirToast(`${inst.nome} voltou a exibir o valor apurado pelo pricing.py (${formatarPrecoReq(inst.rateUsed)}).`);
 }
 
 function abrirModalRelatorio() {
-  const dados = DADOS_POR_PERIODO[ESTADO.filtroData];
-  const { valorReferencia, valorPeriodo } = calcularCustosFinanceiros();
-  const totalAlertas = dados.alertas.reduce((a, b) => a + b, 0);
-  const totalDowntimes = dados.downtimes.reduce((a, b) => a + b, 0);
+  try {
+    const fin = calcularCustosFinanceiros();
+    const blocoGraf = ESTADO.blocos.graficoTemporal;
+    const totalAlertas = (blocoGraf && blocoGraf.ok && blocoGraf.dados) ? blocoGraf.dados.totalAlertas : '--';
+    const totalDowntimes = (blocoGraf && blocoGraf.ok && blocoGraf.dados) ? blocoGraf.dados.totalDowntimes : '--';
 
-  document.getElementById('conteudoRelatorio').innerHTML = `
-    <div class="relatorio-linha"><span>Período selecionado</span><strong>${dados.tituloFin}</strong></div>
-    <div class="relatorio-linha"><span>Instâncias com problema agora</span><strong>${document.getElementById('badgeProblemas').textContent}</strong></div>
-    <div class="relatorio-linha"><span>Prejuízo médio por requisição</span><strong>${formatarPrecoReq(obterMediaValorRequisicao())}</strong></div>
-    <div class="relatorio-linha"><span>Referência (${document.getElementById('tituloFinReferencia').textContent})</span><strong>${formatarMoedaCompacta(valorReferencia)}</strong></div>
-    <div class="relatorio-linha"><span>Impacto apurado no período</span><strong>${formatarMoedaCompacta(valorPeriodo)}</strong></div>
-    <div class="relatorio-linha"><span>Total de Alertas / Downtimes</span><strong>${totalAlertas} alertas / ${totalDowntimes} downtimes</strong></div>
-  `;
-  document.getElementById('modalRelatorio').hidden = false;
+    const tituloPeriodo = fin ? fin.tituloPeriodo : ESTADO.filtroData;
+    const valRefTexto = fin && fin.temRefDisponivel ? formatarMoedaCompacta(fin.valorReferencia) : 'Indisponível';
+    const valPerTexto = fin && fin.possuiDados ? formatarMoedaCompacta(fin.valorPeriodo) : 'Indisponível';
+
+    const blocoReq = ESTADO.blocos.prejuizoRequisicao;
+    const mediaReqTexto = (blocoReq && blocoReq.ok) ? formatarPrecoReq(obterMediaValorRequisicao()) : 'Indisponível';
+
+    document.getElementById('conteudoRelatorio').innerHTML = `
+      <div class="relatorio-linha"><span>Período selecionado</span><strong>${escapeHtml(tituloPeriodo)}</strong></div>
+      <div class="relatorio-linha"><span>Instâncias com problema agora</span><strong>${escapeHtml(document.getElementById('badgeProblemas').textContent)}</strong></div>
+      <div class="relatorio-linha"><span>Prejuízo médio por requisição</span><strong>${escapeHtml(mediaReqTexto)}</strong></div>
+      <div class="relatorio-linha"><span>Referência (${escapeHtml(document.getElementById('tituloFinReferencia').textContent)})</span><strong>${escapeHtml(valRefTexto)}</strong></div>
+      <div class="relatorio-linha"><span>Impacto apurado no período</span><strong>${escapeHtml(valPerTexto)}</strong></div>
+      <div class="relatorio-linha"><span>Total de Alertas / Possível Downtime</span><strong>${escapeHtml(totalAlertas)} alertas / ${escapeHtml(totalDowntimes)} possíveis downtimes</strong></div>
+    `;
+    document.getElementById('modalRelatorio').hidden = false;
+  } catch (erro) {
+    console.error('[central-status] Erro ao abrir prévia do relatório:', erro);
+    exibirToast('Não foi possível montar a prévia do relatório.');
+  }
 }
 
 function baixarResumoRelatorio() {
-  const dados = DADOS_POR_PERIODO[ESTADO.filtroData];
-  const fin = calcularCustosFinanceiros();
-  const payload = {
-    geradoEm: new Date().toISOString(),
-    periodo: dados.tituloFin,
-    composicaoFinanceira: ESTADO.filtroComposicaoFin,
-    referenciaAnual: ESTADO.filtroBaseAnual,
-    valorMedioRequisicaoUSD: obterMediaValorRequisicao(),
-    valorReferenciaUSD: Number(fin.valorReferencia.toFixed(2)),
-    valorPeriodoUSD: Number(fin.valorPeriodo.toFixed(2)),
-    instancias: ESTADO.instancias.map(i => ({
-      nome: i.nome,
-      identificador: i.identificador,
-      situacaoAtual: i.situacaoAtual,
-      precoPorRequisicaoUSD: obterValorRequisicaoEfetivo(i)
-    }))
-  };
+  try {
+    const fin = calcularCustosFinanceiros();
+    const blocoGraf = ESTADO.blocos.graficoTemporal;
+    const blocoSit = ESTADO.blocos.situacaoAtual;
+    const blocoTabela = ESTADO.blocos.tabelaInstancias;
 
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `relatorio-central-status-${ESTADO.filtroData}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-  exibirToast('Resumo do relatório exportado em JSON (dados simulados).');
+    const payload = {
+      geradoEm: new Date().toISOString(),
+      periodo: fin ? fin.tituloPeriodo : ESTADO.filtroData,
+      composicaoFinanceira: ESTADO.filtroComposicaoFin,
+      referenciaAnual: ESTADO.filtroBaseAnual,
+      valorMedioRequisicaoUSD: obterMediaValorRequisicao(),
+      valorReferenciaUSD: fin ? Number(fin.valorReferencia.toFixed(2)) : null,
+      valorPeriodoUSD: fin ? Number(fin.valorPeriodo.toFixed(2)) : null,
+      resumoAlertas: (blocoGraf && blocoGraf.ok) ? {
+        totalAlertas: blocoGraf.dados.totalAlertas,
+        totalPossiveisDowntimes: blocoGraf.dados.totalDowntimes
+      } : null,
+      situacaoAtual: (blocoSit && blocoSit.ok) ? blocoSit.dados : null,
+      instancias: (blocoTabela && blocoTabela.ok) ? blocoTabela.dados : null
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `relatorio-central-status-${ESTADO.filtroData}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    exibirToast('Resumo do relatório exportado em JSON (Bucket Gold).');
+  } catch (erro) {
+    console.error('[central-status] Erro ao exportar relatório:', erro);
+    exibirToast('Falha ao gerar o arquivo JSON do relatório.');
+  }
 }
 
 function exibirToast(mensagem) {
@@ -769,16 +872,11 @@ function exibirToast(mensagem) {
 }
 
 function configurarEventos() {
-  // Filtro global de data
   document.getElementById('filtroDataGlobal').addEventListener('change', e => {
     ESTADO.filtroData = e.target.value;
-    renderizarPrejuizoFinanceiro();
-    renderizarTabelaInstancias();
-    renderizarGraficoLinha();
-    renderizarGraficosComponentes();
+    carregarDadosCentralStatus(false);
   });
 
-  // Popover de filtros financeiros
   const btnFiltroFin = document.getElementById('btnFiltroFinanceiro');
   const popFiltroFin = document.getElementById('popoverFiltroFinanceiro');
 
@@ -799,9 +897,9 @@ function configurarEventos() {
   document.getElementById('filtroComposicaoFin').addEventListener('change', e => {
     ESTADO.filtroComposicaoFin = e.target.value;
     renderizarPrejuizoFinanceiro();
+    atualizarPillImpactoGrafico();
   });
 
-  // Situação atual (toggle ao clicar para mobile / toque além do hover)
   document.querySelectorAll('.subcard-situacao').forEach(card => {
     card.addEventListener('click', e => {
       e.stopPropagation();
@@ -811,7 +909,6 @@ function configurarEventos() {
     });
   });
 
-  // Menu rápido do cabeçalho
   const btnMenu = document.getElementById('btnMenuCabecalho');
   const menuDrop = document.getElementById('menuRapidoDropdown');
 
@@ -822,10 +919,10 @@ function configurarEventos() {
     btnMenu.setAttribute('aria-expanded', String(abrir));
   });
 
-  document.getElementById('acaoAtualizarMock').addEventListener('click', () => {
+  document.getElementById('acaoAtualizarMock').addEventListener('click', async () => {
     menuDrop.hidden = true;
-    renderizarTudo();
-    exibirToast('Leitura atualizada com os dados simulados mais recentes.');
+    await carregarDadosCentralStatus(true);
+    exibirToast('Leitura atualizada diretamente do Bucket Gold em RAM.');
   });
 
   document.getElementById('acaoAbrirModalReq').addEventListener('click', () => {
@@ -833,19 +930,20 @@ function configurarEventos() {
     abrirModalRequisicao();
   });
 
-  document.getElementById('acaoResetarFiltros').addEventListener('click', () => {
+  document.getElementById('acaoResetarFiltros').addEventListener('click', async () => {
     menuDrop.hidden = true;
     ESTADO.filtroData = '6m';
     ESTADO.filtroBaseAnual = 'media_todos';
     ESTADO.filtroComposicaoFin = 'total';
+    ESTADO.valorPadraoSimulacao = null;
+    ESTADO.simulacaoPorInstancia = {};
     document.getElementById('filtroDataGlobal').value = '6m';
     document.getElementById('filtroBaseAnual').value = 'media_todos';
     document.getElementById('filtroComposicaoFin').value = 'total';
-    renderizarTudo();
+    await carregarDadosCentralStatus(false);
     exibirToast('Filtros restaurados para o padrão.');
   });
 
-  // Modal Prejuízo por Requisição
   document.getElementById('btnEditarRequisicao').addEventListener('click', abrirModalRequisicao);
   document.getElementById('btnFecharModalReq').addEventListener('click', fecharModalRequisicao);
   document.getElementById('btnSalvarReq').addEventListener('click', salvarAlteracaoRequisicao);
@@ -870,7 +968,6 @@ function configurarEventos() {
     if (e.target.id === 'modalPrejuizoReq') fecharModalRequisicao();
   });
 
-  // Modal Relatório
   document.getElementById('btnGerarRelatorio').addEventListener('click', abrirModalRelatorio);
   document.getElementById('btnFecharModalRelatorio').addEventListener('click', () => {
     document.getElementById('modalRelatorio').hidden = true;
@@ -885,7 +982,6 @@ function configurarEventos() {
     }
   });
 
-  // Fechar popovers ao clicar fora ou pressionar Escape
   document.addEventListener('click', () => {
     popFiltroFin.hidden = true;
     btnFiltroFin.setAttribute('aria-expanded', 'false');
@@ -1008,5 +1104,5 @@ function configurarBotaoTelaCheia() {
 document.addEventListener('DOMContentLoaded', () => {
   configurarEventos();
   configurarBotaoTelaCheia();
-  renderizarTudo();
+  carregarDadosCentralStatus(false);
 });

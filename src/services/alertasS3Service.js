@@ -172,74 +172,204 @@ function distribuir100Quadrados(itens) {
     });
 }
 
-async function lerJsonDoS3OuLocal(chavesS3, caminhoLocalOpcional, chaveCache) {
+function deduplicarLista(itens) {
+    var vistos = new Set();
+    var resultado = [];
+    (itens || []).forEach(function (item) {
+        var limpo = String(item || "").replace(/^\/+/, "").trim();
+        if (limpo && !vistos.has(limpo)) {
+            vistos.add(limpo);
+            resultado.push(limpo);
+        }
+    });
+    return resultado;
+}
+
+/**
+ * Lê um JSON diretamente em memória RAM a partir do Bucket Gold (S3) sem gravar em disco,
+ * retornando status detalhado para permitir tratamento isolado de erros por KPI.
+ */
+async function lerJsonDoS3OuLocalDetalhado(chavesS3, caminhoLocalOpcional, chaveCache, opcoes) {
+    var opts = opcoes || {};
+    var forcarAtualizacao = Boolean(opts.forcarAtualizacao);
     var agoraMs = Date.now();
-    var emCache = cacheLeitura.get(chaveCache);
-    if (emCache && (agoraMs - emCache.ts) < TTL_CACHE_MS) {
-        return emCache.valor;
+
+    if (!forcarAtualizacao) {
+        var emCache = cacheLeitura.get(chaveCache);
+        if (emCache && (agoraMs - emCache.ts) < TTL_CACHE_MS) {
+            return emCache.valor;
+        }
     }
 
     var bucket = (process.env.AWS_BUCKET_GOLD || process.env.AWS_BUCKET || "").trim();
-    if (bucket && S3Client && GetObjectCommand) {
+    var chavesUnicas = deduplicarLista(chavesS3);
+
+    if (bucket) {
+        if (!S3Client || !GetObjectCommand) {
+            return {
+                ok: false,
+                dados: null,
+                origem: "erro_sdk",
+                erro: "Dependência @aws-sdk/client-s3 indisponível no servidor."
+            };
+        }
+
         var s3 = obterClienteS3();
-        for (var i = 0; i < chavesS3.length; i++) {
-            var chave = String(chavesS3[i] || "").replace(/^\/+/, "");
-            if (!chave) continue;
+        var ultimoErroS3 = null;
+
+        for (var i = 0; i < chavesUnicas.length; i++) {
+            var chave = chavesUnicas[i];
             try {
                 var resp = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: chave }));
                 var texto = await resp.Body.transformToString("utf-8");
                 var json = JSON.parse(texto);
-                cacheLeitura.set(chaveCache, { ts: agoraMs, valor: json });
-                return json;
+                var sucessoS3 = { ok: true, dados: json, origem: "s3", chave: chave, erro: null };
+                cacheLeitura.set(chaveCache, { ts: agoraMs, valor: sucessoS3 });
+                return sucessoS3;
             } catch (erro) {
                 var nomeErro = erro && (erro.name || erro.Code || "");
                 if (nomeErro === "NoSuchKey" || nomeErro === "NotFound") {
                     continue;
                 }
-                console.warn(`[alertasS3Service] Falha S3 ao ler s3://${bucket}/${chave}:`, erro.message);
+                ultimoErroS3 = (erro && erro.message) || "Erro ao consultar o Bucket Gold.";
+                console.warn(`[alertasS3Service] Falha S3 ao ler s3://${bucket}/${chave}:`, ultimoErroS3);
             }
         }
+
+        if (ultimoErroS3) {
+            return {
+                ok: false,
+                dados: null,
+                origem: "erro_s3",
+                erro: ultimoErroS3
+            };
+        }
+
+        if (opts.permitirFallbackLocal && caminhoLocalOpcional) {
+            try {
+                var conteudoLocalS3 = await fs.readFile(caminhoLocalOpcional, "utf-8");
+                var parsedLocalS3 = JSON.parse(conteudoLocalS3);
+                var resLocalS3 = { ok: true, dados: parsedLocalS3, origem: "local", erro: null };
+                cacheLeitura.set(chaveCache, { ts: agoraMs, valor: resLocalS3 });
+                return resLocalS3;
+            } catch (_erroLocalS3) {
+                // Arquivo local ausente: mantém s3_vazio
+            }
+        }
+
+        var vazioS3 = { ok: true, dados: null, origem: "s3_vazio", erro: null };
+        cacheLeitura.set(chaveCache, { ts: agoraMs, valor: vazioS3 });
+        return vazioS3;
     }
 
     if (caminhoLocalOpcional) {
         try {
             var conteudoLocal = await fs.readFile(caminhoLocalOpcional, "utf-8");
             var parsed = JSON.parse(conteudoLocal);
-            cacheLeitura.set(chaveCache, { ts: agoraMs, valor: parsed });
-            return parsed;
-        } catch (_erroLocal) {
-            // Arquivo local inexistente: retorna null
+            var sucessoLocal = { ok: true, dados: parsed, origem: "local", erro: null };
+            cacheLeitura.set(chaveCache, { ts: agoraMs, valor: sucessoLocal });
+            return sucessoLocal;
+        } catch (erroLocal) {
+            if (erroLocal && erroLocal.code === "ENOENT") {
+                return { ok: true, dados: null, origem: "local_vazio", erro: null };
+            }
+            return {
+                ok: false,
+                dados: null,
+                origem: "erro_local",
+                erro: (erroLocal && erroLocal.message) || "Erro ao ler arquivo JSON local."
+            };
         }
     }
 
-    return null;
+    return {
+        ok: false,
+        dados: null,
+        origem: "sem_config_s3",
+        erro: "Bucket Gold não configurado (AWS_BUCKET_GOLD/AWS_BUCKET)."
+    };
 }
 
-async function lerAlertasJson() {
+async function lerJsonDoS3OuLocal(chavesS3, caminhoLocalOpcional, chaveCache) {
+    var resultado = await lerJsonDoS3OuLocalDetalhado(chavesS3, caminhoLocalOpcional, chaveCache, {
+        permitirFallbackLocal: true
+    });
+    return resultado.dados;
+}
+
+function montarChavesAlertas(idEmpresa) {
     var prefixo = (process.env.AWS_GOLD_PREFIX || process.env.GOLD_PREFIX || "track-commerce/gold")
         .replace(/^\/+|\/+$/g, "");
     var chaveCustom = (process.env.ALERTAS_S3_KEY || "").trim();
     var chaves = [];
-    if (chaveCustom) chaves.push(chaveCustom);
+
+    if (idEmpresa !== undefined && idEmpresa !== null && String(idEmpresa).trim() !== "") {
+        var emp = String(idEmpresa).trim();
+        if (chaveCustom) {
+            chaves.push(chaveCustom.replace(/\{empresa\}/g, emp));
+        }
+        if (prefixo) chaves.push(`${prefixo}/${emp}/alertas.json`);
+        chaves.push(`${emp}/alertas.json`);
+        chaves.push(`track-commerce/gold/${emp}/alertas.json`);
+    } else if (chaveCustom) {
+        chaves.push(chaveCustom);
+    }
+
     chaves.push("alertas.json");
     if (prefixo) chaves.push(`${prefixo}/alertas.json`);
+    return deduplicarLista(chaves);
+}
 
+async function lerAlertasEmpresaDetalhado(idEmpresa, opcoes) {
+    var emp = idEmpresa !== undefined && idEmpresa !== null ? String(idEmpresa).trim() : "";
+    var chaves = montarChavesAlertas(emp || null);
+    var caminhoLocal = (process.env.ALERTAS_JSON_LOCAL || "").trim()
+        || (emp
+            ? path.resolve(__dirname, `../../../TrackCommerce-Log/codigo-log/track-commerce/gold/${emp}/alertas.json`)
+            : path.resolve(__dirname, "../../../TrackCommerce-Log/codigo-log/track-commerce/gold/alertas.json"));
+    var chaveCache = emp ? `alertas_json_${emp}` : "alertas_json";
+
+    return lerJsonDoS3OuLocalDetalhado(chaves, caminhoLocal, chaveCache, opcoes);
+}
+
+async function lerAlertasJson(idEmpresa) {
+    var emp = idEmpresa !== undefined && idEmpresa !== null ? String(idEmpresa).trim() : "";
+    var chaves = montarChavesAlertas(emp || null);
     var caminhoLocal = (process.env.ALERTAS_JSON_LOCAL || "").trim()
         || path.resolve(__dirname, "../../../TrackCommerce-Log/codigo-log/track-commerce/gold/alertas.json");
+    var chaveCache = emp ? `alertas_json_${emp}` : "alertas_json";
 
-    return lerJsonDoS3OuLocal(chaves, caminhoLocal, "alertas_json");
+    return lerJsonDoS3OuLocal(chaves, caminhoLocal, chaveCache);
 }
 
 async function lerAtualInstancia(idEmpresa, identificador) {
     var idNorm = normalizarIdentificador(identificador);
     if (!idNorm) return null;
     var emp = String(idEmpresa);
+    var prefixo = (process.env.AWS_GOLD_PREFIX || process.env.GOLD_PREFIX || "").replace(/^\/+|\/+$/g, "");
     var chaves = [
         `${emp}/${idNorm}/atual.json`,
         `${emp}/${idNorm}/dashboard.json`
     ];
+    if (prefixo) {
+        chaves.push(`${prefixo}/${emp}/${idNorm}/atual.json`);
+        chaves.push(`${prefixo}/${emp}/${idNorm}/dashboard.json`);
+    }
     var local = path.resolve(__dirname, `../../../TrackCommerce-Captura/track-commerce/gold/${emp}/${idNorm}/atual.json`);
     return lerJsonDoS3OuLocal(chaves, local, `atual_${emp}_${idNorm}`);
+}
+
+async function lerPricingEmpresaDetalhado(idEmpresa, opcoes) {
+    var emp = String(idEmpresa).trim();
+    var prefixo = (process.env.AWS_GOLD_PREFIX || process.env.GOLD_PREFIX || "").replace(/^\/+|\/+$/g, "");
+    var chaves = [`${emp}/pricing_history.json`];
+    if (prefixo) {
+        chaves.push(`${prefixo}/${emp}/pricing_history.json`);
+    }
+    chaves.push(`track-commerce/gold/${emp}/pricing_history.json`);
+
+    var local = path.resolve(__dirname, `../../../TrackCommerce-Captura/track-commerce/gold/${emp}/pricing_history.json`);
+    return lerJsonDoS3OuLocalDetalhado(chaves, local, `pricing_${emp}`, opcoes);
 }
 
 async function lerPricingEmpresa(idEmpresa) {
@@ -1049,13 +1179,17 @@ module.exports = {
     formatarDataBR,
     formatarDuracao,
     categorizarComponente,
+    mapearSeveridade,
+    extrairListaMaquinas,
     distribuir100Quadrados,
     validarCodigoMes,
     formatarRotuloMes,
     formatarCompetenciaMes,
     lerAlertasJson,
+    lerAlertasEmpresaDetalhado,
     lerAtualInstancia,
     lerPricingEmpresa,
+    lerPricingEmpresaDetalhado,
     adaptarAlertasEmpresa,
     montarRetrospectiva30Dias,
     listarRelatoriosEmpresa,
