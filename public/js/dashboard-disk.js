@@ -305,9 +305,11 @@ function renderizarParticoes(particoes) {
   let maisCheia = { mountpoint: '/', pct: 0 };
 
   container.innerHTML = particoes.slice(0, 3).map((p) => {
+    const usado = Number(p.usado_gb ?? p.usadoGb) || 0;
+    const total = Number(p.total_gb ?? p.totalGb) || 0;
     const pct = p.percent != null
       ? Math.round(p.percent)
-      : (p.totalGb > 0 ? Math.round((p.usadoGb / p.totalGb) * 100) : 0);
+      : (total > 0 ? Math.round((usado / total) * 100) : 0);
     if (pct > maisCheia.pct) maisCheia = { mountpoint: p.mountpoint, pct };
 
     let barClass = 'bar-green';
@@ -326,12 +328,12 @@ function renderizarParticoes(particoes) {
       <div class="partition-item">
         <div class="partition-header">
           <div class="partition-label">
-            <span class="partition-name" title="${p.device}">${p.mountpoint}</span>
-            <span class="partition-size">${p.usadoGb} GB / ${p.totalGb} GB</span>
+            <span class="partition-name" title="${p.device || '-'}">${p.mountpoint || '/'}</span>
+            <span class="partition-size">${Number(usado.toFixed(1))} GB / ${Number(total.toFixed(1))} GB</span>
           </div>
           <span class="partition-percentage ${pctClass}">${pct}%</span>
         </div>
-        <div class="progress-track" role="progressbar" aria-label="Uso da partição ${p.mountpoint}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-track" role="progressbar" aria-label="Uso da partição ${p.mountpoint || '/'}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
           <div class="progress-bar ${barClass}" style="width: ${pct}%;"></div>
         </div>
       </div>
@@ -350,12 +352,12 @@ function renderizarProcessosDisco(processos) {
   }
 
   tbody.innerHTML = processos.slice(0, 5).map((proc) => {
-    const leitura = Number(proc.leituraMbS) || 0;
-    const escrita = Number(proc.escritaMbS) || 0;
+    const leitura = Number(proc.leitura_mb_s ?? proc.leituraMbS) || 0;
+    const escrita = Number(proc.escrita_mb_s ?? proc.escritaMbS) || 0;
     return `
       <tr>
-        <td class="pid">${proc.pid}</td>
-        <td class="proc-name" title="${proc.nome}">${proc.nome}</td>
+        <td class="pid">${proc.pid ?? '-'}</td>
+        <td class="proc-name" title="${proc.nome || ''}">${proc.nome || 'desconhecido'}</td>
         <td class="num proc-read">${leitura.toFixed(1)} MB/s</td>
         <td class="num proc-write">${escrita.toFixed(1)} MB/s</td>
         <td class="num proc-total">${(leitura + escrita).toFixed(1)} MB/s</td>
@@ -455,176 +457,120 @@ function definirTexto(id, texto) {
 }
 
 const num = (v, fallback = 0) => (v != null && Number.isFinite(Number(v)) ? Number(v) : fallback);
-const arred = (v, casas = 1) => Number((num(v, 0)).toFixed(casas));
+const arred = (v, casas = 1) => Number(num(v).toFixed(casas));
+const serieOu = (arr, fallback) => (Array.isArray(arr) && arr.length ? arr : [fallback]);
 
-function normalizarDadosApi(api) {
-  const disco = api.disco || {};
+function mockComoApi(periodo) {
+  const servidor = typeof obterServidorAtual === 'function' ? obterServidorAtual() : window.DADOS_MOCKADOS?.atencao;
+  const status = servidor?.status || 'atencao';
+  const d = servidor?.disco || {
+    usoAtual: '54%', totalGb: '1500 GB', usadosGb: '810 GB', evolucao: [42, 45, 48, 51, 54],
+    ioBytes: { read: [30, 42, 60, 51, 55], write: [25, 33, 40, 35, 35] },
+    ioIops: { read: [40, 52, 65, 58, 70], write: [30, 42, 55, 48, 60] }
+  };
+  const ex = EXTRAS_DISCO_POR_STATUS[status] || EXTRAS_DISCO_POR_STATUS.atencao;
+  const totalGb = parseFloat(d.totalGb) || 1500;
+  const usadoGb = parseFloat(d.usadosGb) || 810;
+  const s = {
+    labels: LABELS_POR_PERIODO[periodo] || LABELS_POR_PERIODO['1h'],
+    uso_percent: escalarSerieParaPeriodo(d.evolucao, periodo),
+    leitura_mb_s: escalarSerieParaPeriodo(d.ioBytes.read, periodo),
+    escrita_mb_s: escalarSerieParaPeriodo(d.ioBytes.write, periodo),
+    iops_leitura: escalarSerieParaPeriodo(d.ioIops.read, periodo).map(Math.round),
+    iops_escrita: escalarSerieParaPeriodo(d.ioIops.write, periodo).map(Math.round),
+    latencia_media_ms: escalarSerieParaPeriodo(ex.latencia.media, periodo),
+    latencia_p95_ms: escalarSerieParaPeriodo(ex.latencia.p95, periodo)
+  };
+  const totIops = (s.iops_leitura.at(-1) || 0) + (s.iops_escrita.at(-1) || 0);
+  const totMb = (s.leitura_mb_s.at(-1) || 0) + (s.escrita_mb_s.at(-1) || 0);
+
+  return {
+    instancia: { nome: servidor?.nome || 'Servidor de Banco de Dados', identificador: servidor?.identificador || '' },
+    limites: { armazenamento: { moderado: 70, critico: 80 } },
+    iowait_pct: ex.iowaitPct,
+    swap: { sin_mb_s: ex.swapIoMbS, sout_mb_s: 0 },
+    series: s,
+    _mockInfo: { evento: ex.ultimoEvento, classe: ex.ultimoEventoClasse, dp60: ex.dp60Texto, pico: ex.proximoPico },
+    disco: {
+      atual: {
+        uso_percent: parseInt(d.usoAtual, 10) || 0, total_gb: totalGb, usado_gb: usadoGb, livre_gb: totalGb - usadoGb,
+        leitura_mb_s: s.leitura_mb_s.at(-1) || 0, escrita_mb_s: s.escrita_mb_s.at(-1) || 0,
+        iops: { leitura: s.iops_leitura.at(-1) || 0, escrita: s.iops_escrita.at(-1) || 0 },
+        latencia_ms: { leitura: ex.latencia.leituraAtual, escrita: ex.latencia.escritaAtual, media: s.latencia_media_ms.at(-1) || 0, p95: s.latencia_p95_ms.at(-1) || 0 },
+        kb_por_op: totIops > 0 ? Math.round((totMb * 1024) / totIops) : 0
+      },
+      particoes: ex.particoes,
+      processos_top5: ex.processos,
+      previsao: { crescimento_gb_dia: ex.crescimentoGbDia, dias_ate_critico: ex.diasAteCritico }
+    }
+  };
+}
+
+function atualizarBadgeTopbar(nome, identificador, status) {
+  const badge = document.getElementById('servidor-monitorado-badge');
+  if (!badge) return;
+  badge.classList.remove('critico', 'atencao', 'estavel');
+  badge.classList.add(status);
+  definirTexto('servidor-monitorado-nome', nome);
+  definirTexto('servidor-monitorado-id', identificador ? `• ${identificador}` : '');
+}
+
+function aplicarDashboardDisco(dados) {
+  const disco = dados.disco || {};
   const atual = disco.atual || {};
   const iops = atual.iops || {};
   const lat = atual.latencia_ms || {};
   const prev = disco.previsao || {};
-  const pico = disco.proximo_pico;
-  const s = api.series || {};
+  const s = dados.series || {};
 
-  const limMod = num(api.limites?.armazenamento?.moderado, 70);
-  const limCrit = num(api.limites?.armazenamento?.critico, 80);
+  LIMITE_MODERADO_DISCO = num(dados.limites?.armazenamento?.moderado, 70);
+  LIMITE_CRITICO_DISCO = num(dados.limites?.armazenamento?.critico, 80);
+
+  const nomeServidor = dados.instancia?.nome || 'Servidor';
+  const identificador = dados.instancia?.identificador || '';
   const usoNum = Math.round(num(atual.uso_percent));
-  const totalGb = num(atual.total_gb);
-  const usadoGb = num(atual.usado_gb);
-  const livreGb = num(atual.livre_gb, Math.max(0, totalGb - usadoGb));
-  const status = usoNum >= limCrit ? 'critico' : (usoNum >= limMod ? 'atencao' : 'estavel');
+  const status = usoNum >= LIMITE_CRITICO_DISCO ? 'critico' : (usoNum >= LIMITE_MODERADO_DISCO ? 'atencao' : 'estavel');
+  atualizarBadgeTopbar(nomeServidor, identificador, status);
 
-  const ultimoEvento = status === 'critico'
-    ? `Disco em ${usoNum}% (≥ ${limCrit}% · limite crítico).`
-    : (status === 'atencao'
-      ? `Disco em ${usoNum}% (≥ ${limMod}% · limite de atenção).`
-      : 'Sem ocorrências críticas de disco na janela atual.');
+  const totalGb = Math.round(num(atual.total_gb));
+  const usadoGb = Math.round(num(atual.usado_gb));
+  const livreGb = Math.round(num(atual.livre_gb, Math.max(0, totalGb - usadoGb)));
+  const proximoPico = disco.proximo_pico
+    ? `${disco.proximo_pico.evento} (${disco.proximo_pico.dias_restantes}d)`
+    : (dados._mockInfo?.pico || 'Sem pico próximo');
+  const dp60Texto = dados._mockInfo?.dp60 || (prev.status === 'critico' ? 'tendência crítica' : 'dp60 monitorado');
 
-  return {
-    nomeServidor: api.instancia?.nome || 'Servidor',
-    identificador: api.instancia?.identificador || '',
-    status,
-    limMod,
-    limCrit,
-    usoNum,
-    totalGbTexto: `${Math.round(totalGb)} GB`,
-    usadosGbTexto: `${Math.round(usadoGb)} GB`,
-    usadosResumo: `${Math.round(usadoGb)} GB usados • ${Math.round(livreGb)} GB livres`,
-    labels: s.labels?.length ? s.labels : ['Agora'],
-    serieUso: s.uso_percent?.length ? s.uso_percent : [usoNum],
-    serieBytesL: s.leitura_mb_s?.length ? s.leitura_mb_s : [arred(atual.leitura_mb_s)],
-    serieBytesG: s.escrita_mb_s?.length ? s.escrita_mb_s : [arred(atual.escrita_mb_s)],
-    serieIopsL: s.iops_leitura?.length ? s.iops_leitura : [Math.round(num(iops.leitura))],
-    serieIopsG: s.iops_escrita?.length ? s.iops_escrita : [Math.round(num(iops.escrita))],
-    serieLatMedia: s.latencia_media_ms?.length ? s.latencia_media_ms : [arred(lat.media)],
-    serieLatP95: s.latencia_p95_ms?.length ? s.latencia_p95_ms : [arred(lat.p95)],
-    lastByteRead: arred(atual.leitura_mb_s ?? s.leitura_mb_s?.at(-1)),
-    lastByteWrite: arred(atual.escrita_mb_s ?? s.escrita_mb_s?.at(-1)),
-    lastIopsRead: Math.round(num(iops.leitura ?? s.iops_leitura?.at(-1))),
-    lastIopsWrite: Math.round(num(iops.escrita ?? s.iops_escrita?.at(-1))),
-    lastLatMedia: arred(lat.media ?? s.latencia_media_ms?.at(-1)),
-    lastLatP95: arred(lat.p95 ?? s.latencia_p95_ms?.at(-1)),
-    latLeituraAtual: arred(lat.leitura),
-    latEscritaAtual: arred(lat.escrita),
-    kbPorOp: atual.kb_por_op != null ? Math.round(num(atual.kb_por_op)) : 0,
-    crescimentoGbDia: arred(prev.crescimento_gb_dia),
-    diasAteCritico: prev.dias_ate_critico != null ? Math.round(num(prev.dias_ate_critico)) : 999,
-    proximoPico: pico ? `${pico.evento} (${pico.dias_restantes}d)` : 'Sem pico próximo',
-    dp60Texto: prev.status === 'critico' ? 'tendência crítica' : 'dp60 monitorado',
-    iowaitPct: arred(api.iowait_pct),
-    swapIoMbS: arred(num(api.swap?.sin_mb_s) + num(api.swap?.sout_mb_s)),
-    ultimoEvento,
-    ultimoEventoClasse: status === 'estavel' ? 'normal' : status,
-    particoes: (disco.particoes || []).map((p) => ({
-      mountpoint: p.mountpoint || '/',
-      device: p.device || '-',
-      usadoGb: arred(p.usado_gb),
-      totalGb: arred(p.total_gb),
-      percent: p.percent != null ? num(p.percent) : null
-    })),
-    processos: (disco.processos_top5 || []).map((proc) => ({
-      pid: proc.pid ?? '-',
-      nome: proc.nome || 'desconhecido',
-      leituraMbS: num(proc.leitura_mb_s),
-      escritaMbS: num(proc.escrita_mb_s)
-    }))
-  };
-}
+  definirTexto('disco-servidor-eyebrow', `TrackCommerce · ${nomeServidor}`);
+  definirTexto('disco-meta', `· ${totalGb} GB provisionados · Limites BD: ${LIMITE_MODERADO_DISCO}% atenção / ${LIMITE_CRITICO_DISCO}% crítico`);
+  definirTexto('disco-total-badge', `${totalGb} GB total`);
+  definirTexto('disco-pico-badge', proximoPico);
+  definirTexto('disco-perf-badge', `Janela: ${periodoAtual} · ${dp60Texto}`);
 
-function normalizarDadosMock(periodo) {
-  const servidor = typeof obterServidorAtual === 'function'
-    ? obterServidorAtual()
-    : (window.DADOS_MOCKADOS ? window.DADOS_MOCKADOS.atencao : null);
+  const labels = serieOu(s.labels, 'Agora');
+  const serieUso = serieOu(s.uso_percent, usoNum);
+  const serieBytesL = serieOu(s.leitura_mb_s, arred(atual.leitura_mb_s));
+  const serieBytesG = serieOu(s.escrita_mb_s, arred(atual.escrita_mb_s));
+  const serieIopsL = serieOu(s.iops_leitura, Math.round(num(iops.leitura)));
+  const serieIopsG = serieOu(s.iops_escrita, Math.round(num(iops.escrita)));
+  const serieLatMedia = serieOu(s.latencia_media_ms, arred(lat.media));
+  const serieLatP95 = serieOu(s.latencia_p95_ms, arred(lat.p95));
 
-  const status = servidor?.status || 'atencao';
-  const dadosDisco = servidor?.disco || {
-    usoAtual: '54%', totalGb: '1500 GB', usadosGb: '810 GB',
-    usadosTexto: '810 GB usados • 690 GB livres', evolucao: [42, 45, 48, 51, 54],
-    ioBytes: { read: [30, 42, 60, 51, 55], write: [25, 33, 40, 35, 35] },
-    ioIops: { read: [40, 52, 65, 58, 70], write: [30, 42, 55, 48, 60] }
-  };
-  const extras = EXTRAS_DISCO_POR_STATUS[status] || EXTRAS_DISCO_POR_STATUS.atencao;
-  const serieBytesL = escalarSerieParaPeriodo(dadosDisco.ioBytes.read, periodo);
-  const serieBytesG = escalarSerieParaPeriodo(dadosDisco.ioBytes.write, periodo);
-  const serieIopsL = escalarSerieParaPeriodo(dadosDisco.ioIops.read, periodo);
-  const serieIopsG = escalarSerieParaPeriodo(dadosDisco.ioIops.write, periodo);
-  const serieLatMedia = escalarSerieParaPeriodo(extras.latencia.media, periodo);
-  const serieLatP95 = escalarSerieParaPeriodo(extras.latencia.p95, periodo);
-  const lastByteRead = serieBytesL.at(-1) ?? 0;
-  const lastByteWrite = serieBytesG.at(-1) ?? 0;
-  const lastIopsRead = Math.round(serieIopsL.at(-1) ?? 0);
-  const lastIopsWrite = Math.round(serieIopsG.at(-1) ?? 0);
-  const totalIops = lastIopsRead + lastIopsWrite;
-
-  return {
-    nomeServidor: servidor?.nome || 'Servidor de Banco de Dados',
-    identificador: servidor?.identificador || '',
-    status,
-    limMod: 70,
-    limCrit: 80,
-    usoNum: parseInt(dadosDisco.usoAtual, 10) || 0,
-    totalGbTexto: dadosDisco.totalGb || '1500 GB',
-    usadosGbTexto: dadosDisco.usadosGb || '810 GB',
-    usadosResumo: dadosDisco.usadosTexto || '',
-    labels: LABELS_POR_PERIODO[periodo] || LABELS_POR_PERIODO['1h'],
-    serieUso: escalarSerieParaPeriodo(dadosDisco.evolucao, periodo),
-    serieBytesL,
-    serieBytesG,
-    serieIopsL,
-    serieIopsG,
-    serieLatMedia,
-    serieLatP95,
-    lastByteRead,
-    lastByteWrite,
-    lastIopsRead,
-    lastIopsWrite,
-    lastLatMedia: serieLatMedia.at(-1) ?? 0,
-    lastLatP95: serieLatP95.at(-1) ?? 0,
-    latLeituraAtual: extras.latencia.leituraAtual,
-    latEscritaAtual: extras.latencia.escritaAtual,
-    kbPorOp: totalIops > 0 ? Math.round(((lastByteRead + lastByteWrite) * 1024) / totalIops) : 0,
-    crescimentoGbDia: extras.crescimentoGbDia,
-    diasAteCritico: extras.diasAteCritico,
-    proximoPico: extras.proximoPico,
-    dp60Texto: extras.dp60Texto,
-    iowaitPct: extras.iowaitPct,
-    swapIoMbS: extras.swapIoMbS,
-    ultimoEvento: extras.ultimoEvento,
-    ultimoEventoClasse: extras.ultimoEventoClasse,
-    particoes: extras.particoes,
-    processos: extras.processos
-  };
-}
-
-function atualizarBadgeTopbar(vm) {
-  const badge = document.getElementById('servidor-monitorado-badge');
-  if (!badge) return;
-  badge.classList.remove('critico', 'atencao', 'estavel');
-  badge.classList.add(vm.status);
-  definirTexto('servidor-monitorado-nome', vm.nomeServidor);
-  definirTexto('servidor-monitorado-id', vm.identificador ? `• ${vm.identificador}` : '');
-}
-
-function aplicarDashboardDisco(vm) {
-  LIMITE_MODERADO_DISCO = vm.limMod;
-  LIMITE_CRITICO_DISCO = vm.limCrit;
-  atualizarBadgeTopbar(vm);
-
-  definirTexto('disco-servidor-eyebrow', `TrackCommerce · ${vm.nomeServidor}`);
-  definirTexto('disco-meta', `· ${vm.totalGbTexto} provisionados · Limites BD: ${LIMITE_MODERADO_DISCO}% atenção / ${LIMITE_CRITICO_DISCO}% crítico`);
-  definirTexto('disco-total-badge', `${vm.totalGbTexto} total`);
-  definirTexto('disco-pico-badge', vm.proximoPico);
-  definirTexto('disco-perf-badge', `Janela: ${periodoAtual} · ${vm.dp60Texto}`);
+  const lastByteRead = arred(atual.leitura_mb_s ?? serieBytesL.at(-1));
+  const lastByteWrite = arred(atual.escrita_mb_s ?? serieBytesG.at(-1));
+  const lastIopsRead = Math.round(num(iops.leitura ?? serieIopsL.at(-1)));
+  const lastIopsWrite = Math.round(num(iops.escrita ?? serieIopsG.at(-1)));
+  const lastLatMedia = arred(lat.media ?? serieLatMedia.at(-1));
+  const lastLatP95 = arred(lat.p95 ?? serieLatP95.at(-1));
 
   const elKpiEstado = document.getElementById('kpi-disco-estado');
   const elKpiEstadoSub = document.getElementById('kpi-disco-estado-sub');
   if (elKpiEstado) {
     elKpiEstado.classList.remove('status-normal', 'status-atencao', 'status-critico');
-    if (vm.usoNum >= LIMITE_CRITICO_DISCO) {
+    if (usoNum >= LIMITE_CRITICO_DISCO) {
       elKpiEstado.textContent = 'Armazenamento crítico';
       elKpiEstado.classList.add('status-critico');
       if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Acima de ${LIMITE_CRITICO_DISCO}% (alerta Jira ativo)`;
-    } else if (vm.usoNum >= LIMITE_MODERADO_DISCO) {
+    } else if (usoNum >= LIMITE_MODERADO_DISCO) {
       elKpiEstado.textContent = 'Volume em atenção';
       elKpiEstado.classList.add('status-atencao');
       if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Entre ${LIMITE_MODERADO_DISCO}% e ${LIMITE_CRITICO_DISCO}%`;
@@ -635,22 +581,24 @@ function aplicarDashboardDisco(vm) {
     }
   }
 
-  definirTexto('kpi-disco-espaco', `${vm.usadosGbTexto} de ${vm.totalGbTexto}`);
-  definirTexto('kpi-disco-previsao', `+${vm.crescimentoGbDia} GB/dia · Próx. pico: ${vm.proximoPico}`);
-  definirTexto('kpi-disco-io', `${vm.lastByteRead} MB/s · ${vm.lastByteWrite} MB/s`);
-  definirTexto('kpi-disco-bloco', `~${vm.kbPorOp} KB/op · ${vm.dp60Texto}`);
-  definirTexto('kpi-disco-latencia', `${vm.lastLatMedia} ms · ${vm.lastLatP95} ms`);
-  definirTexto('kpi-disco-latencia-sub', `L: ${vm.latLeituraAtual} ms · G: ${vm.latEscritaAtual} ms`);
+  definirTexto('kpi-disco-espaco', `${usadoGb} GB de ${totalGb} GB`);
+  definirTexto('kpi-disco-previsao', `+${arred(prev.crescimento_gb_dia)} GB/dia · Próx. pico: ${proximoPico}`);
+  definirTexto('kpi-disco-io', `${lastByteRead} MB/s · ${lastByteWrite} MB/s`);
+  definirTexto('kpi-disco-bloco', `~${Math.round(num(atual.kb_por_op))} KB/op · ${dp60Texto}`);
+  definirTexto('kpi-disco-latencia', `${lastLatMedia} ms · ${lastLatP95} ms`);
+  definirTexto('kpi-disco-latencia-sub', `L: ${arred(lat.leitura)} ms · G: ${arred(lat.escrita)} ms`);
 
+  const iowaitPct = arred(dados.iowait_pct);
+  const swapIoMbS = arred(num(dados.swap?.sin_mb_s) + num(dados.swap?.sout_mb_s));
   const elIoWait = document.getElementById('kpi-disco-iowait');
   const elIoWaitSub = document.getElementById('kpi-disco-iowait-sub');
   if (elIoWait) {
     elIoWait.classList.remove('status-normal', 'status-atencao', 'status-critico');
-    elIoWait.textContent = `IOwait ${vm.iowaitPct}% · ${vm.swapIoMbS.toFixed(1)} MB/s`;
-    if (vm.iowaitPct >= 15 || vm.swapIoMbS >= 5) {
+    elIoWait.textContent = `IOwait ${iowaitPct}% · ${swapIoMbS.toFixed(1)} MB/s`;
+    if (iowaitPct >= 15 || swapIoMbS >= 5) {
       elIoWait.classList.add('status-critico');
       if (elIoWaitSub) elIoWaitSub.textContent = 'CPU aguardando disco + paginação Swap';
-    } else if (vm.iowaitPct >= 7) {
+    } else if (iowaitPct >= 7) {
       elIoWait.classList.add('status-atencao');
       if (elIoWaitSub) elIoWaitSub.textContent = 'Leve fila de I/O na CPU';
     } else {
@@ -659,43 +607,48 @@ function aplicarDashboardDisco(vm) {
     }
   }
 
-  definirTexto('disco-uso-atual', `${vm.usoNum}%`);
+  definirTexto('disco-uso-atual', `${usoNum}%`);
+  const diasAteCritico = prev.dias_ate_critico != null ? Math.round(num(prev.dias_ate_critico)) : 999;
   const elPrevPill = document.getElementById('disco-previsao-pill');
   if (elPrevPill) {
     elPrevPill.classList.remove('warn', 'crit');
-    if (vm.usoNum >= LIMITE_CRITICO_DISCO) {
+    if (usoNum >= LIMITE_CRITICO_DISCO) {
       elPrevPill.textContent = `Limite ${LIMITE_CRITICO_DISCO}% atingido`;
       elPrevPill.classList.add('crit');
     } else {
-      elPrevPill.textContent = `~${vm.diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`;
-      if (vm.diasAteCritico <= 15) elPrevPill.classList.add('warn');
+      elPrevPill.textContent = `~${diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`;
+      if (diasAteCritico <= 15) elPrevPill.classList.add('warn');
     }
   }
 
-  definirTexto('disco-ultimo-evento', vm.ultimoEvento);
+  const eventoClasse = dados._mockInfo?.classe || (status === 'estavel' ? 'normal' : status);
+  const eventoTexto = dados._mockInfo?.evento || (status === 'critico'
+    ? `Disco em ${usoNum}% (≥ ${LIMITE_CRITICO_DISCO}% · limite crítico).`
+    : (status === 'atencao'
+      ? `Disco em ${usoNum}% (≥ ${LIMITE_MODERADO_DISCO}% · limite de atenção).`
+      : 'Sem ocorrências críticas de disco na janela atual.'));
+  definirTexto('disco-ultimo-evento', eventoTexto);
   const elEventTag = document.getElementById('disco-ultimo-evento-tag');
   if (elEventTag) {
-    elEventTag.className = `event-tag ${vm.ultimoEventoClasse}`;
-    elEventTag.textContent = vm.ultimoEventoClasse === 'critico'
-      ? 'Crítico'
-      : (vm.ultimoEventoClasse === 'atencao' ? 'Atenção' : 'Normal');
+    elEventTag.className = `event-tag ${eventoClasse}`;
+    elEventTag.textContent = eventoClasse === 'critico' ? 'Crítico' : (eventoClasse === 'atencao' ? 'Atenção' : 'Normal');
   }
 
-  renderizarParticoes(vm.particoes);
-  definirTexto('disco-footer-usados', vm.usadosResumo);
-  renderizarProcessosDisco(vm.processos);
+  renderizarParticoes(disco.particoes || []);
+  definirTexto('disco-footer-usados', `${usadoGb} GB usados • ${livreGb} GB livres`);
+  renderizarProcessosDisco(disco.processos_top5 || []);
 
-  definirTexto('disco-bytes-read', `${vm.lastByteRead} MB/s`);
-  definirTexto('disco-bytes-write', `${vm.lastByteWrite} MB/s`);
-  definirTexto('disco-iops-read', `${vm.lastIopsRead} IOPS`);
-  definirTexto('disco-iops-write', `${vm.lastIopsWrite} IOPS`);
-  definirTexto('disco-lat-media', `${vm.lastLatMedia} ms`);
-  definirTexto('disco-lat-p95', `${vm.lastLatP95} ms`);
+  definirTexto('disco-bytes-read', `${lastByteRead} MB/s`);
+  definirTexto('disco-bytes-write', `${lastByteWrite} MB/s`);
+  definirTexto('disco-iops-read', `${lastIopsRead} IOPS`);
+  definirTexto('disco-iops-write', `${lastIopsWrite} IOPS`);
+  definirTexto('disco-lat-media', `${lastLatMedia} ms`);
+  definirTexto('disco-lat-p95', `${lastLatP95} ms`);
 
-  criarGraficoUsoDisco('grafico-uso-disco', vm.labels, vm.serieUso);
-  chartIoBytes = criarGraficoDuasLinhas(chartIoBytes, 'grafico-io-bytes', vm.labels, vm.serieBytesL, '#047857', vm.serieBytesG, '#c2410c', 'Leitura', 'Gravação', 'MB/s');
-  chartIoIops = criarGraficoDuasLinhas(chartIoIops, 'grafico-io-iops', vm.labels, vm.serieIopsL, '#047857', vm.serieIopsG, '#c2410c', 'Leitura', 'Gravação', 'IOPS');
-  chartIoLatency = criarGraficoDuasLinhas(chartIoLatency, 'grafico-io-latency', vm.labels, vm.serieLatMedia, '#0369a1', vm.serieLatP95, '#c2410c', 'Média', 'Percentil 95', 'ms');
+  criarGraficoUsoDisco('grafico-uso-disco', labels, serieUso);
+  chartIoBytes = criarGraficoDuasLinhas(chartIoBytes, 'grafico-io-bytes', labels, serieBytesL, '#047857', serieBytesG, '#c2410c', 'Leitura', 'Gravação', 'MB/s');
+  chartIoIops = criarGraficoDuasLinhas(chartIoIops, 'grafico-io-iops', labels, serieIopsL, '#047857', serieIopsG, '#c2410c', 'Leitura', 'Gravação', 'IOPS');
+  chartIoLatency = criarGraficoDuasLinhas(chartIoLatency, 'grafico-io-latency', labels, serieLatMedia, '#0369a1', serieLatP95, '#c2410c', 'Média', 'Percentil 95', 'ms');
 }
 
 async function carregarDashboardDisco(periodo) {
@@ -714,7 +667,7 @@ async function carregarDashboardDisco(periodo) {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const dados = await resp.json();
       if (reqId !== requisicaoAtual) return;
-      aplicarDashboardDisco(normalizarDadosApi(dados));
+      aplicarDashboardDisco(dados);
       return;
     } catch (erro) {
       console.warn('API de disco indisponível, usando fallback mockado:', erro.message);
@@ -722,7 +675,7 @@ async function carregarDashboardDisco(periodo) {
   }
 
   if (reqId === requisicaoAtual) {
-    aplicarDashboardDisco(normalizarDadosMock(periodoAtual));
+    aplicarDashboardDisco(mockComoApi(periodoAtual));
   }
 }
 
