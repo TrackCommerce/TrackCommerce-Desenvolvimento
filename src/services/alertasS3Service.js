@@ -2,10 +2,12 @@ var fs = require("fs/promises");
 var path = require("path");
 var S3Client = null;
 var GetObjectCommand = null;
+var ListObjectsV2Command = null;
 try {
     var awsS3 = require("@aws-sdk/client-s3");
     S3Client = awsS3.S3Client;
     GetObjectCommand = awsS3.GetObjectCommand;
+    ListObjectsV2Command = awsS3.ListObjectsV2Command;
 } catch (_erroSdk) {
     console.warn("[alertasS3Service] @aws-sdk/client-s3 não instalado (rode 'npm install'). Usando fallback local se disponível.");
 }
@@ -825,6 +827,222 @@ function montarRetrospectiva30Dias({ instancia, alertasJson, atualJson, pricingJ
     };
 }
 
+var MESES_PT = [
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+];
+
+var REGEX_MES_CODIGO = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+function validarCodigoMes(mesCodigo) {
+    return typeof mesCodigo === "string" && REGEX_MES_CODIGO.test(mesCodigo.trim());
+}
+
+function formatarRotuloMes(mesCodigo) {
+    var match = REGEX_MES_CODIGO.exec(String(mesCodigo || "").trim());
+    if (!match) return "Relatório Mensal";
+    var ano = match[1];
+    var indiceMes = Number(match[2]) - 1;
+    var nomeMes = MESES_PT[indiceMes] || match[2];
+    return `Relatório ${nomeMes}/${ano}`;
+}
+
+function formatarCompetenciaMes(mesCodigo) {
+    var match = REGEX_MES_CODIGO.exec(String(mesCodigo || "").trim());
+    if (!match) return String(mesCodigo || "");
+    var ano = match[1];
+    var indiceMes = Number(match[2]) - 1;
+    return `${MESES_PT[indiceMes] || match[2]}/${ano}`;
+}
+
+function obterDiretorioLocalRelatorios() {
+    var custom = (process.env.RELATORIOS_DIR_LOCAL || process.env.RELATORIOS_SAIDA_LOCAL || "").trim();
+    if (custom) return path.resolve(custom);
+    return path.resolve(__dirname, "../../../TrackCommerce-Log/codigo-relatorio/relatorios-gerados");
+}
+
+function obterPrefixoGoldRelatorios() {
+    return (process.env.GOLD_PREFIX || process.env.AWS_GOLD_PREFIX || "")
+        .trim()
+        .replace(/^\/+|\/+$/g, "");
+}
+
+function montarChavesPdfRelatorio(idEmpresa, identificador, mesCodigo) {
+    var emp = String(idEmpresa).trim();
+    var idNorm = normalizarIdentificador(identificador);
+    var prefixo = obterPrefixoGoldRelatorios();
+    var relativa = `${emp}/${idNorm}/relatorios/${mesCodigo}.pdf`;
+    var chaves = [];
+    if (prefixo) {
+        chaves.push(`${prefixo}/${relativa}`);
+    }
+    chaves.push(relativa);
+    return chaves;
+}
+
+/**
+ * Lista os PDFs mensais já gerados pelo job Java e armazenados no S3 Gold
+ * (com fallback para diretório local em ambiente de desenvolvimento).
+ */
+async function listarRelatoriosEmpresa(idEmpresa, instancias) {
+    var emp = String(idEmpresa).trim();
+    var listaInstancias = Array.isArray(instancias) ? instancias : [];
+
+    var mapaPorIdCanonico = new Map();
+    var porInstancia = {};
+
+    listaInstancias.forEach(function (inst) {
+        var idInst = String(inst.id_instancia);
+        porInstancia[idInst] = [];
+        var idNorm = normalizarIdentificador(inst.identificador);
+        if (idNorm) {
+            mapaPorIdCanonico.set(idNorm, idInst);
+        }
+    });
+
+    function registrarMes(idNorm, mesCodigo, origem) {
+        if (!validarCodigoMes(mesCodigo)) return;
+        var idInst = mapaPorIdCanonico.get(idNorm);
+        if (!idInst) return;
+        var lista = porInstancia[idInst];
+        var jaExiste = lista.some(function (item) { return item.mes === mesCodigo; });
+        if (!jaExiste) {
+            lista.push({
+                mes: mesCodigo,
+                competencia: formatarCompetenciaMes(mesCodigo),
+                rotulo: formatarRotuloMes(mesCodigo),
+                origem: origem
+            });
+        }
+    }
+
+    var bucket = (process.env.AWS_BUCKET_GOLD || process.env.AWS_BUCKET || "").trim();
+    var encontrouNoS3 = false;
+
+    if (bucket && S3Client && ListObjectsV2Command) {
+        var s3 = obterClienteS3();
+        var prefixoGold = obterPrefixoGoldRelatorios();
+        var prefixosBusca = [];
+        if (prefixoGold) prefixosBusca.push(`${prefixoGold}/${emp}/`);
+        prefixosBusca.push(`${emp}/`);
+
+        var regexChave = /(?:^|\/)([^/]+)\/relatorios\/(\d{4}-\d{2})\.pdf$/i;
+
+        for (var p = 0; p < prefixosBusca.length; p++) {
+            var prefixoAtual = prefixosBusca[p];
+            var continuationToken = undefined;
+            try {
+                do {
+                    var resp = await s3.send(new ListObjectsV2Command({
+                        Bucket: bucket,
+                        Prefix: prefixoAtual,
+                        ContinuationToken: continuationToken
+                    }));
+                    var objetos = Array.isArray(resp.Contents) ? resp.Contents : [];
+                    objetos.forEach(function (obj) {
+                        var match = regexChave.exec(String(obj.Key || ""));
+                        if (match) {
+                            encontrouNoS3 = true;
+                            registrarMes(normalizarIdentificador(match[1]), match[2], "s3");
+                        }
+                    });
+                    continuationToken = resp.IsTruncated ? resp.NextContinuationToken : undefined;
+                } while (continuationToken);
+            } catch (erro) {
+                console.warn(`[alertasS3Service] Falha S3 ao listar relatórios em s3://${bucket}/${prefixoAtual}:`, erro.message);
+            }
+        }
+    }
+
+    // Fallback local (usado em desenvolvimento/testes offline quando S3 não está configurado ou sem arquivos)
+    if (!encontrouNoS3) {
+        var dirBase = obterDiretorioLocalRelatorios();
+        for (var i = 0; i < listaInstancias.length; i++) {
+            var idNormLocal = normalizarIdentificador(listaInstancias[i].identificador);
+            if (!idNormLocal) continue;
+            var pastaRel = path.join(dirBase, emp, idNormLocal, "relatorios");
+            try {
+                var arquivos = await fs.readdir(pastaRel);
+                arquivos.forEach(function (arq) {
+                    var matchArq = /^(\d{4}-\d{2})\.pdf$/i.exec(arq);
+                    if (matchArq) {
+                        registrarMes(idNormLocal, matchArq[1], "local");
+                    }
+                });
+            } catch (_erroDir) {
+                // Diretório local ausente para esta instância
+            }
+        }
+    }
+
+    // Ordena do mês mais recente para o mais antigo
+    Object.keys(porInstancia).forEach(function (idInst) {
+        porInstancia[idInst].sort(function (a, b) {
+            return b.mes.localeCompare(a.mes);
+        });
+    });
+
+    return {
+        idEmpresa: Number(idEmpresa),
+        fonte: encontrouNoS3 ? "s3" : "local",
+        porInstancia: porInstancia
+    };
+}
+
+/**
+ * Baixa o PDF mensal pronto de uma instância a partir do S3 Gold (com fallback local).
+ */
+async function baixarRelatorioPdf(idEmpresa, identificador, mesCodigo) {
+    if (!validarCodigoMes(mesCodigo)) {
+        return null;
+    }
+
+    var emp = String(idEmpresa).trim();
+    var idNorm = normalizarIdentificador(identificador);
+    if (!idNorm) return null;
+
+    var nomeArquivo = `relatorio-${idNorm}-${mesCodigo}.pdf`;
+    var bucket = (process.env.AWS_BUCKET_GOLD || process.env.AWS_BUCKET || "").trim();
+
+    if (bucket && S3Client && GetObjectCommand) {
+        var s3 = obterClienteS3();
+        var chaves = montarChavesPdfRelatorio(emp, idNorm, mesCodigo);
+        for (var i = 0; i < chaves.length; i++) {
+            var chave = chaves[i];
+            try {
+                var resp = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: chave }));
+                var bytes = await resp.Body.transformToByteArray();
+                return {
+                    buffer: Buffer.from(bytes),
+                    nomeArquivo: nomeArquivo,
+                    origem: "s3",
+                    chave: chave
+                };
+            } catch (erro) {
+                var nomeErro = erro && (erro.name || erro.Code || "");
+                if (nomeErro === "NoSuchKey" || nomeErro === "NotFound") {
+                    continue;
+                }
+                console.warn(`[alertasS3Service] Falha S3 ao baixar s3://${bucket}/${chave}:`, erro.message);
+            }
+        }
+    }
+
+    // Fallback local
+    var caminhoLocal = path.join(obterDiretorioLocalRelatorios(), emp, idNorm, "relatorios", `${mesCodigo}.pdf`);
+    try {
+        var bufferLocal = await fs.readFile(caminhoLocal);
+        return {
+            buffer: bufferLocal,
+            nomeArquivo: nomeArquivo,
+            origem: "local",
+            chave: caminhoLocal
+        };
+    } catch (_erroLocal) {
+        return null;
+    }
+}
+
 module.exports = {
     normalizarIdentificador,
     parseDataAlerta,
@@ -832,9 +1050,14 @@ module.exports = {
     formatarDuracao,
     categorizarComponente,
     distribuir100Quadrados,
+    validarCodigoMes,
+    formatarRotuloMes,
+    formatarCompetenciaMes,
     lerAlertasJson,
     lerAtualInstancia,
     lerPricingEmpresa,
     adaptarAlertasEmpresa,
-    montarRetrospectiva30Dias
+    montarRetrospectiva30Dias,
+    listarRelatoriosEmpresa,
+    baixarRelatorioPdf
 };
