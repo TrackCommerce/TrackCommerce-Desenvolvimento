@@ -968,7 +968,12 @@ function configurarEventos() {
     if (e.target.id === 'modalPrejuizoReq') fecharModalRequisicao();
   });
 
-  document.getElementById('btnGerarRelatorio').addEventListener('click', abrirModalRelatorio);
+  // Botão Relatório Mensal Consolidado da Empresa (PDF pronto no S3 Gold)
+  document.getElementById('btnGerarRelatorio').addEventListener('click', baixarRelatorioMensalCentralS3);
+  const selectMesCentral = document.getElementById('selectMesRelatorioCentral');
+  if (selectMesCentral) {
+    selectMesCentral.addEventListener('change', atualizarMesRelatorioCentral);
+  }
   document.getElementById('btnFecharModalRelatorio').addEventListener('click', () => {
     document.getElementById('modalRelatorio').hidden = true;
   });
@@ -1101,8 +1106,140 @@ function configurarBotaoTelaCheia() {
   sincronizarEstado();
 }
 
+async function obterIdEmpresaSessaoCentral() {
+  const direto = sessionStorage.getItem('FK_EMPRESA') || sessionStorage.getItem('ID_EMPRESA');
+  if (direto) return direto;
+  const idUsuario = sessionStorage.getItem('ID_USUARIO');
+  if (!idUsuario) return '';
+  try {
+    const res = await fetch(`/instancia/listar/${encodeURIComponent(idUsuario)}`);
+    if (!res.ok) return '';
+    const lista = await res.json();
+    if (Array.isArray(lista) && lista.length > 0 && lista[0].fk_empresa) {
+      return String(lista[0].fk_empresa);
+    }
+  } catch (_e) { }
+  return '';
+}
+
+async function inicializarRelatorioMensalCentral() {
+  const botao = document.getElementById('btnGerarRelatorio');
+  const subtitulo = document.getElementById('subtituloRelatorioCentral');
+  const select = document.getElementById('selectMesRelatorioCentral');
+  if (!botao || !subtitulo) return;
+
+  const idEmpresa = await obterIdEmpresaSessaoCentral();
+  if (!idEmpresa) {
+    botao.disabled = true;
+    subtitulo.textContent = 'Sem relatório mensal disponível';
+    return;
+  }
+
+  try {
+    const res = await fetch(`/alertas/empresa/${encodeURIComponent(idEmpresa)}/relatorios`);
+    if (!res.ok) throw new Error('Falha ao listar relatórios.');
+    const dados = await res.json();
+    const meses = (dados && Array.isArray(dados.meses)) ? dados.meses : [];
+
+    if (meses.length === 0) {
+      botao.disabled = true;
+      if (select) select.hidden = true;
+      subtitulo.textContent = 'Sem relatório mensal disponível';
+      return;
+    }
+
+    const maisRecente = meses[0];
+    botao.disabled = false;
+    botao.setAttribute('data-empresa', String(idEmpresa));
+    botao.setAttribute('data-mes', maisRecente.mes);
+    botao.setAttribute('title', `Baixar ${maisRecente.rotulo} consolidado de todas as instâncias (PDF no S3)`);
+    subtitulo.textContent = `${maisRecente.rotulo} — Todas as instâncias`;
+
+    if (select) {
+      if (meses.length > 1) {
+        select.innerHTML = meses
+          .map(m => `<option value="${m.mes}" data-rotulo="${m.rotulo}">${m.competencia}</option>`)
+          .join('');
+        select.hidden = false;
+      } else {
+        select.hidden = true;
+      }
+    }
+  } catch (erro) {
+    console.warn('Erro ao consultar relatórios mensais na Central:', erro);
+    botao.disabled = true;
+    subtitulo.textContent = 'Sem relatório mensal disponível';
+  }
+}
+
+function atualizarMesRelatorioCentral(evento) {
+  const selectEl = evento.target;
+  const opcao = selectEl.options[selectEl.selectedIndex];
+  const mes = selectEl.value;
+  const rotulo = (opcao && opcao.getAttribute('data-rotulo')) || `Relatório ${mes}`;
+
+  const botao = document.getElementById('btnGerarRelatorio');
+  const subtitulo = document.getElementById('subtituloRelatorioCentral');
+  if (botao) {
+    botao.setAttribute('data-mes', mes);
+    botao.setAttribute('title', `Baixar ${rotulo} consolidado de todas as instâncias (PDF no S3)`);
+  }
+  if (subtitulo) {
+    subtitulo.textContent = `${rotulo} — Todas as instâncias`;
+  }
+}
+
+async function baixarRelatorioMensalCentralS3() {
+  const botao = document.getElementById('btnGerarRelatorio');
+  const idEmpresa = botao && botao.getAttribute('data-empresa');
+  const mes = botao && botao.getAttribute('data-mes');
+  if (!idEmpresa || !mes) {
+    exibirToast('Nenhum relatório mensal consolidado disponível no S3 para esta empresa.');
+    return;
+  }
+
+  const textoOriginal = botao.innerHTML;
+  botao.disabled = true;
+  botao.innerHTML = '<span>BAIXANDO PDF...</span>';
+
+  try {
+    const url = `/alertas/empresa/${encodeURIComponent(idEmpresa)}/relatorio-pdf?mes=${encodeURIComponent(mes)}`;
+    const resposta = await fetch(url);
+    if (!resposta.ok) {
+      let msg = 'Não foi possível baixar o relatório mensal consolidado.';
+      try {
+        const err = await resposta.json();
+        if (err && err.mensagem) msg = err.mensagem;
+      } catch (_e) { }
+      throw new Error(msg);
+    }
+
+    const blob = await resposta.blob();
+    const disp = resposta.headers.get('Content-Disposition') || '';
+    const matchNome = /filename="?([^"]+)"?/i.exec(disp);
+    const nomeArquivo = (matchNome && matchNome[1]) || `relatorio-empresa-${idEmpresa}-${mes}.pdf`;
+
+    const urlBlob = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = urlBlob;
+    link.download = nomeArquivo;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(urlBlob), 1000);
+    exibirToast(`Download iniciado: ${nomeArquivo}`);
+  } catch (erro) {
+    console.error('Erro ao baixar PDF consolidado:', erro);
+    exibirToast(erro.message || 'Falha ao baixar o relatório mensal consolidado.');
+  } finally {
+    botao.disabled = false;
+    botao.innerHTML = textoOriginal;
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   configurarEventos();
   configurarBotaoTelaCheia();
   carregarDadosCentralStatus(false);
+  inicializarRelatorioMensalCentral();
 });

@@ -65,6 +65,36 @@ html:-webkit-full-screen {
   gap: 12px;
 }
 
+.relatorio-central-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.relatorio-central-controles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.select-mes-relatorio-central {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #d9e0ee;
+  background: #ffffff;
+  color: #14213d;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.subtitulo-relatorio-central {
+  font-size: 11px;
+  color: #5b6b84;
+  font-weight: 500;
+}
+
 .btn-gerar-relatorio {
   display: inline-flex;
   align-items: center;
@@ -81,9 +111,14 @@ html:-webkit-full-screen {
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.btn-gerar-relatorio:hover {
+.btn-gerar-relatorio:hover:not(:disabled) {
   background: #ffb896;
   transform: translateY(-1px);
+}
+
+.btn-gerar-relatorio:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .menu-rapido-wrapper {
