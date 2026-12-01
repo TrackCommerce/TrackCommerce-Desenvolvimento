@@ -37,6 +37,7 @@ var agenteRouter = require("./src/routes/agente");
 let cadastrarInstanciaRouter = require("./src/routes/cadastro-instancia");
 let buscarInstancia = require("./src/routes/lista-instancia")
 var gestorRouter = require("./src/routes/gestor");
+var dashboardDiscoRouter = require("./src/routes/dashboardDisco");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -53,6 +54,7 @@ app.use("/listarInstancias", buscarInstancia);
 app.use("/cargo", cargoRouter);
 app.use("/gestor", gestorRouter);
 app.use("/gestores", gestorRouter);
+app.use("/api/dashboard", dashboardDiscoRouter);
 
 app.get("/api/dashboard/local", async (req, res) => {
     try {
