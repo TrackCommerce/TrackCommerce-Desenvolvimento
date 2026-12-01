@@ -5,6 +5,16 @@ var agenteModel = require("../models/agenteModel");
 var dashboardDiscoModel = require("../models/dashboardDiscoModel");
 
 var s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
+var JANELAS_POR_PERIODO = { "1h": 4, "6h": 24, "24h": 96 };
+var SERIES_DISCO = [
+    ["uso_percent", "disco_percent"],
+    ["leitura_mb_s", "disco_leitura_mb_s"],
+    ["escrita_mb_s", "disco_escrita_mb_s"],
+    ["iops_leitura", "disco_iops_leitura"],
+    ["iops_escrita", "disco_iops_escrita"],
+    ["latencia_media_ms", "disco_latencia_ms"],
+    ["latencia_p95_ms", "disco_latencia_p95_ms"]
+];
 
 var normalizarId = (v) => (typeof v === "string" ? v.trim().toLowerCase().replace(/[-_]/g, "") : "");
 var nomeSeguro = (v) => String(v || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
@@ -32,6 +42,35 @@ function stat(lista, col, usarP95) {
     if (!usarP95) return Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2));
     nums.sort((a, b) => a - b);
     return Number(nums[Math.max(0, Math.ceil(nums.length * 0.95) - 1)].toFixed(2));
+}
+
+function extrairSeries(lista, formatarLabel, ultimoLabel) {
+    var labels = lista.map((r) => formatarLabel(r.timestamp));
+    if (labels.length) labels[labels.length - 1] = ultimoLabel;
+    var out = { labels, timestamps: lista.map((r) => r.timestamp ?? null) };
+    SERIES_DISCO.forEach(([dst, src]) => { out[dst] = lista.map((r) => r[src] ?? null); });
+    return out;
+}
+
+async function montarSeries7Dias(prefixoGold, dataRef) {
+    var base = dataRef ? new Date(`${dataRef}T12:00:00Z`) : new Date();
+    var datas = Array.from({ length: 7 }, (_, i) => {
+        var d = new Date(base);
+        d.setUTCDate(base.getUTCDate() - (6 - i));
+        return d.toISOString().slice(0, 10);
+    });
+    var docs = await Promise.all(datas.map((d) => lerJsonGold(`${prefixoGold}/historico/${d}.json`).catch(() => null)));
+
+    var dias = docs.reduce((acc, doc, i) => {
+        var hist = doc?.disco?.historico;
+        if (!Array.isArray(hist) || !hist.length) return acc;
+        var reg = { timestamp: datas[i], disco_latencia_p95_ms: stat(hist, "disco_latencia_ms", true) };
+        SERIES_DISCO.slice(0, 6).forEach(([, col]) => { reg[col] = stat(hist, col, false); });
+        acc.push(reg);
+        return acc;
+    }, []);
+
+    return extrairSeries(dias, (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`, "Hoje");
 }
 
 function mapearLimites(linhas) {
