@@ -1,79 +1,112 @@
-// dados simulados da api do jira
-const mockData = [
-    { data: "18/08/2026 20:20:44", servidor: "Server 05", componente: "Disco", tipo: "Espaço em disco", severidade: "Crítico", status: "Pendente", reincidente: false },
-    { data: "18/08/2026 20:12:12", servidor: "API Gateway", componente: "Rede / Latência", tipo: "Pico de Latência", severidade: "Aviso", status: "Em Investigação", reincidente: false },
-    { data: "18/08/2026 19:44:01", servidor: "Server 04", componente: "Processamento (CPU)", tipo: "Pico de uso", severidade: "Crítico", status: "Em Investigação", reincidente: true },
-    { data: "18/08/2026 19:02:50", servidor: "Server 03", componente: "Memória RAM", tipo: "Uso de RAM", severidade: "Aviso", status: "Resolvido", reincidente: false },
-    { data: "18/08/2026 18:31:05", servidor: "Server 02", componente: "Rede / Latência", tipo: "Reinicialização", severidade: "Aviso", status: "Resolvido", reincidente: false },
-    { data: "18/08/2026 17:15:00", servidor: "DB Master", componente: "Disco", tipo: "I/O Alto", severidade: "Crítico", status: "Pendente", reincidente: false },
-    { data: "18/08/2026 16:40:22", servidor: "Cache 01", componente: "Memória RAM", tipo: "Uso de RAM", severidade: "Aviso", status: "Resolvido", reincidente: false },
-    { data: "18/08/2026 15:20:10", servidor: "Server 01", componente: "Processamento (CPU)", tipo: "Pico de uso", severidade: "Aviso", status: "Pendente", reincidente: false },
-    { data: "18/08/2026 14:05:00", servidor: "Worker 02", componente: "Processamento (CPU)", tipo: "Pico de uso", severidade: "Aviso", status: "Resolvido", reincidente: false },
-    { data: "18/08/2026 13:30:15", servidor: "Server 04", componente: "Processamento (CPU)", tipo: "Sobrecarga de CPU", severidade: "Crítico", status: "Resolvido", reincidente: true },
-    { data: "18/08/2026 12:15:40", servidor: "Cluster-BD-01", componente: "Disco", tipo: "Espaço em disco", severidade: "Crítico", status: "Resolvido", reincidente: false },
-    { data: "18/08/2026 11:50:22", servidor: "Server 03", componente: "Memória RAM", tipo: "Vazamento de memória", severidade: "Aviso", status: "Resolvido", reincidente: false },
-    { data: "18/08/2026 10:20:10", servidor: "Worker 01", componente: "Processamento (CPU)", tipo: "Pico de uso", severidade: "Aviso", status: "Resolvido", reincidente: false },
-    { data: "18/08/2026 09:10:05", servidor: "Server 01", componente: "Processamento (CPU)", tipo: "Pico de uso", severidade: "Crítico", status: "Resolvido", reincidente: false }
-];
-
-// estado global
-let alertasFiltrados = [...mockData];
+// Tela de Histórico de Alertas integrada ao S3 Gold (alertas.json) via API Express
+let alertasPeriodo = [];
+let alertasFiltrados = [];
+let kpisPeriodo = { total: 0, abertos: 0, taxaReincidencia: 0, taxaResolucao: 0 };
+let distribuicaoPeriodo = [];
 let paginaAtual = 1;
 const itensPorPagina = 5;
 
-// inicializacao
-document.addEventListener('DOMContentLoaded', () => {
-    calcularKPIs();
-    renderizarTabela();
-    inicializarGrafico();
+const ROTULOS_PERIODO = {
+    "24h": "24h",
+    "7d": "7 dias",
+    "30d": "30 dias"
+};
+
+document.addEventListener("DOMContentLoaded", () => {
     configurarFiltros();
+    configurarPaginacao();
+    carregarAlertasReais("24h");
 });
 
-function calcularKPIs() {
-    const total = mockData.length;
+function obterIdEmpresaSessao() {
+    const bruto = sessionStorage.getItem("FK_EMPRESA") || sessionStorage.getItem("ID_EMPRESA");
+    const num = Number(bruto);
+    return Number.isSafeInteger(num) && num > 0 ? num : null;
+}
 
-    // total de alertas
+function atualizarRotulosPeriodo(periodo) {
+    const sufixo = ROTULOS_PERIODO[periodo] || "24h";
+    const elTotal = document.getElementById("labelTotalAlertas");
+    const elReinc = document.getElementById("labelTaxaReincidencia");
+    const elRes = document.getElementById("labelTaxaResolucao");
+    if (elTotal) elTotal.textContent = `Total de Alertas (${sufixo})`;
+    if (elReinc) elReinc.textContent = `Taxa de Reincidência (${sufixo})`;
+    if (elRes) elRes.textContent = `Taxa de Resolução (${sufixo})`;
+}
+
+async function carregarAlertasReais(periodo = "24h") {
+    atualizarRotulosPeriodo(periodo);
+    const idEmpresa = obterIdEmpresaSessao();
+    const tbody = document.getElementById("tabelaBody");
+
+    if (!idEmpresa) {
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#6b7486;">Faça login novamente para identificar sua empresa.</td></tr>`;
+        }
+        return;
+    }
+
+    if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#6b7486;">Carregando alertas...</td></tr>`;
+    }
+
+    try {
+        const resp = await fetch(`/alertas/empresa/${idEmpresa}?periodo=${encodeURIComponent(periodo)}`);
+        if (!resp.ok) {
+            throw new Error(`Falha ao carregar alertas (HTTP ${resp.status})`);
+        }
+        const dados = await resp.json();
+
+        alertasPeriodo = Array.isArray(dados.alertas) ? dados.alertas : [];
+        kpisPeriodo = dados.kpis || { total: 0, abertos: 0, taxaReincidencia: 0, taxaResolucao: 0 };
+        distribuicaoPeriodo = Array.isArray(dados.distribuicao) ? dados.distribuicao : [];
+
+        atualizarKPIs();
+        renderizarDistribuicao();
+        aplicarFiltrosLocais();
+    } catch (erro) {
+        console.error("Erro ao buscar alertas reais:", erro);
+        alertasPeriodo = [];
+        alertasFiltrados = [];
+        kpisPeriodo = { total: 0, abertos: 0, taxaReincidencia: 0, taxaResolucao: 0 };
+        distribuicaoPeriodo = [];
+        atualizarKPIs();
+        renderizarDistribuicao();
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#b91c1c;">Não foi possível carregar os alertas no momento.</td></tr>`;
+        }
+        atualizarPaginacao();
+    }
+}
+
+function atualizarKPIs() {
     const elTotal = document.getElementById("totalAlertasHoje");
-    if (elTotal) elTotal.textContent = total;
+    if (elTotal) elTotal.textContent = kpisPeriodo.total;
 
-    // chamados nao respondidos no jira
-    const naoRespondidos = mockData.filter(a => a.status === "Pendente" || a.status === "Em Investigação").length;
+    const abertos = kpisPeriodo.abertos || 0;
     const elChamados = document.getElementById("chamadosNaoRespondidos");
     if (elChamados) {
-        elChamados.textContent = naoRespondidos;
-        elChamados.style.color = naoRespondidos > 5 ? "#ef4444" : (naoRespondidos >= 3 ? "#f59e0b" : "#10b981");
+        elChamados.textContent = abertos;
+        elChamados.style.color = abertos > 5 ? "#ef4444" : (abertos >= 3 ? "#f59e0b" : "#10b981");
     }
 
-    // taxa de reincidencia em 24h
-    // conta alertas reincidentes ou servidores repetidos
-    const contagemServidores = {};
-    mockData.forEach(a => {
-        contagemServidores[a.servidor] = (contagemServidores[a.servidor] || 0) + 1;
-    });
-
-    const totalReincidentes = mockData.filter(a => {
-        if (typeof a.reincidente === "boolean") return a.reincidente;
-        return contagemServidores[a.servidor] > 1;
-    }).length;
-
-    const taxaReinc = total > 0 ? ((totalReincidentes / total) * 100).toFixed(1) : "0.0";
     const elReinc = document.getElementById("taxaReincidencia");
-    if (elReinc) {
-        elReinc.textContent = taxaReinc + "%";
-    }
+    if (elReinc) elReinc.textContent = `${Number(kpisPeriodo.taxaReincidencia || 0).toFixed(1)}%`;
 
-    // taxa de resolucao em 24h
-    const totalResolvidos = mockData.filter(a => a.status === "Resolvido").length;
-    const taxaRes = total > 0 ? ((totalResolvidos / total) * 100).toFixed(1) : "0.0";
     const elRes = document.getElementById("taxaResolucao");
-    if (elRes) {
-        elRes.textContent = taxaRes + "%";
-    }
+    if (elRes) elRes.textContent = `${Number(kpisPeriodo.taxaResolucao || 0).toFixed(1)}%`;
 }
 
 function renderizarTabela() {
     const tbody = document.getElementById("tabelaBody");
+    if (!tbody) return;
     tbody.innerHTML = "";
+
+    if (alertasFiltrados.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#6b7486;">Nenhum alerta registrado para os filtros selecionados.</td></tr>`;
+        atualizarPaginacao();
+        return;
+    }
 
     const inicio = (paginaAtual - 1) * itensPorPagina;
     const fim = inicio + itensPorPagina;
@@ -81,19 +114,19 @@ function renderizarTabela() {
 
     alertasPagina.forEach(alerta => {
         const tr = document.createElement("tr");
+        const classeSev = alerta.severidade === "Crítico" ? "sev-critico" : "sev-aviso";
 
-        let classeSev = alerta.severidade === "Crítico" ? "sev-critico" : "sev-aviso";
-
-        let classeStatus = "";
-        if (alerta.status === "Pendente") classeStatus = "status-pendente";
-        else if (alerta.status === "Em Investigação") classeStatus = "status-investigacao";
+        let classeStatus = "status-pendente";
+        if (alerta.status === "Em Investigação") classeStatus = "status-investigacao";
         else if (alerta.status === "Resolvido") classeStatus = "status-resolvido";
+
+        const badgeJira = alerta.chaveJira ? ` <small style="color:#6b7486;">(${alerta.chaveJira})</small>` : "";
 
         tr.innerHTML = `
             <td>${alerta.data}</td>
             <td><strong>${alerta.servidor}</strong></td>
             <td>${alerta.componente}</td>
-            <td>${alerta.tipo}</td>
+            <td>${alerta.tipo}${badgeJira}</td>
             <td><span class="${classeSev}">${alerta.severidade}</span></td>
             <td><span class="status-badge ${classeStatus}">${alerta.status}</span></td>
         `;
@@ -107,115 +140,109 @@ function atualizarPaginacao() {
     const totalPaginas = Math.ceil(alertasFiltrados.length / itensPorPagina);
     const info = document.getElementById("paginationInfo");
 
-    if (alertasFiltrados.length === 0) {
-        info.textContent = "Nenhum alerta encontrado";
-    } else {
-        const inicio = (paginaAtual - 1) * itensPorPagina + 1;
-        const fim = Math.min(paginaAtual * itensPorPagina, alertasFiltrados.length);
-        info.textContent = `Mostrando ${inicio} a ${fim} de ${alertasFiltrados.length} alertas`;
+    if (info) {
+        if (alertasFiltrados.length === 0) {
+            info.textContent = "Nenhum alerta encontrado";
+        } else {
+            const inicio = (paginaAtual - 1) * itensPorPagina + 1;
+            const fim = Math.min(paginaAtual * itensPorPagina, alertasFiltrados.length);
+            info.textContent = `Mostrando ${inicio} a ${fim} de ${alertasFiltrados.length} alertas`;
+        }
     }
 
-    // botoes anterior e proximo
-    document.getElementById("btnPrev").disabled = paginaAtual === 1;
-    document.getElementById("btnNext").disabled = paginaAtual === totalPaginas || totalPaginas === 0;
+    const btnPrev = document.getElementById("btnPrev");
+    const btnNext = document.getElementById("btnNext");
+    if (btnPrev) btnPrev.disabled = paginaAtual === 1;
+    if (btnNext) btnNext.disabled = paginaAtual === totalPaginas || totalPaginas === 0;
 
-    // numeros das paginas
     const containerNum = document.getElementById("pageNumbers");
+    if (!containerNum) return;
     containerNum.innerHTML = "";
     for (let i = 1; i <= totalPaginas; i++) {
         const btn = document.createElement("button");
-        btn.className = `page-btn ${i === paginaAtual ? 'active' : ''}`;
+        btn.className = `page-btn ${i === paginaAtual ? "active" : ""}`;
         btn.textContent = i;
         btn.onclick = () => { paginaAtual = i; renderizarTabela(); };
         containerNum.appendChild(btn);
     }
 }
 
-// acao dos botoes anterior e proximo
-document.getElementById("btnPrev").onclick = () => {
-    if (paginaAtual > 1) { paginaAtual--; renderizarTabela(); }
-};
-document.getElementById("btnNext").onclick = () => {
-    const totalPaginas = Math.ceil(alertasFiltrados.length / itensPorPagina);
-    if (paginaAtual < totalPaginas) { paginaAtual++; renderizarTabela(); }
-};
+function configurarPaginacao() {
+    const btnPrev = document.getElementById("btnPrev");
+    const btnNext = document.getElementById("btnNext");
+    if (btnPrev) {
+        btnPrev.onclick = () => {
+            if (paginaAtual > 1) { paginaAtual--; renderizarTabela(); }
+        };
+    }
+    if (btnNext) {
+        btnNext.onclick = () => {
+            const totalPaginas = Math.ceil(alertasFiltrados.length / itensPorPagina);
+            if (paginaAtual < totalPaginas) { paginaAtual++; renderizarTabela(); }
+        };
+    }
+}
 
-function configurarFiltros() {
+function aplicarFiltrosLocais() {
     const compSelect = document.getElementById("filtroComponente");
     const sevSelect = document.getElementById("filtroSeveridade");
     const buscaInput = document.getElementById("buscaInput");
 
-    function aplicarFiltros() {
-        const comp = compSelect.value;
-        const sev = sevSelect.value;
-        const busca = buscaInput.value.toLowerCase();
+    const comp = compSelect ? compSelect.value : "Todos";
+    const sev = sevSelect ? sevSelect.value : "Ambos";
+    const busca = buscaInput ? buscaInput.value.toLowerCase().trim() : "";
 
-        alertasFiltrados = mockData.filter(a => {
-            let matchComp = true;
-            if (comp !== "Todos") {
-                if (comp === "CPU") matchComp = /cpu|processamento/i.test(a.componente);
-                else if (comp === "Disco") matchComp = /disco|armazenamento/i.test(a.componente);
-                else matchComp = a.componente.toLowerCase().includes(comp.toLowerCase());
-            }
-            const matchSev = sev === "Ambos" || a.severidade === sev;
-            const matchBusca = a.servidor.toLowerCase().includes(busca) || a.tipo.toLowerCase().includes(busca);
-            return matchComp && matchSev && matchBusca;
-        });
-
-        paginaAtual = 1;
-        renderizarTabela();
-    }
-
-    compSelect.addEventListener("change", aplicarFiltros);
-    sevSelect.addEventListener("change", aplicarFiltros);
-    buscaInput.addEventListener("input", aplicarFiltros);
-}
-
-function inicializarGrafico() {
-    const container = document.getElementById('chartComponentes');
-    if (!container) return;
-
-    const total = mockData.length;
-
-    // categorias dos componentes monitorados
-    const categorias = [
-        {
-            nome: 'Processamento (CPU)',
-            cor: '#ef4444',
-            match: comp => /cpu|processamento/i.test(comp)
-        },
-        {
-            nome: 'Memória (RAM)',
-            cor: '#f59e0b',
-            match: comp => /memória|memoria|ram/i.test(comp)
-        },
-        {
-            nome: 'Armazenamento',
-            cor: '#3b82f6',
-            match: comp => /disco|armazenamento|hd|ssd/i.test(comp)
-        },
-        {
-            nome: 'Rede / Latência',
-            cor: '#10b981',
-            match: comp => /rede|latência|latencia|conexão|conexao/i.test(comp)
+    alertasFiltrados = alertasPeriodo.filter(a => {
+        let matchComp = true;
+        if (comp !== "Todos") {
+            if (comp === "CPU") matchComp = a.categoria === "cpu" || /cpu|processamento/i.test(a.componente);
+            else if (comp === "Memória RAM") matchComp = a.categoria === "ram" || /mem[oó]ria|ram/i.test(a.componente);
+            else if (comp === "Disco") matchComp = a.categoria === "disco" || /disco|armazenamento|leitura|escrita/i.test(a.componente);
+            else if (comp === "Rede / Latência") matchComp = a.categoria === "rede" || /rede|lat[eê]ncia|conex|download|upload/i.test(a.componente);
+            else matchComp = a.componente.toLowerCase().includes(comp.toLowerCase());
         }
-    ];
-
-    // calcula a porcentagem de cada componente
-    const distribuicao = categorias.map(cat => {
-        const quantidade = mockData.filter(a => cat.match(a.componente)).length;
-        const porcentagem = total > 0 ? Math.round((quantidade / total) * 100) : 0;
-
-        return {
-            nome: cat.nome,
-            quantidade: quantidade,
-            porcentagem: porcentagem,
-            cor: cat.cor
-        };
+        const matchSev = sev === "Ambos" || a.severidade === sev;
+        const matchBusca = !busca
+            || a.servidor.toLowerCase().includes(busca)
+            || a.tipo.toLowerCase().includes(busca)
+            || a.componente.toLowerCase().includes(busca);
+        return matchComp && matchSev && matchBusca;
     });
 
-    // renderiza as barras do grafico
-    container.innerHTML = distribuicao.map(item => `
+    paginaAtual = 1;
+    renderizarTabela();
+}
+
+function configurarFiltros() {
+    const compSelect = document.getElementById("filtroComponente");
+    const sevSelect = document.getElementById("filtroSeveridade");
+    const periodoSelect = document.getElementById("filtroPeriodo");
+    const buscaInput = document.getElementById("buscaInput");
+
+    if (compSelect) compSelect.addEventListener("change", aplicarFiltrosLocais);
+    if (sevSelect) sevSelect.addEventListener("change", aplicarFiltrosLocais);
+    if (buscaInput) buscaInput.addEventListener("input", aplicarFiltrosLocais);
+    if (periodoSelect) {
+        periodoSelect.addEventListener("change", () => {
+            carregarAlertasReais(periodoSelect.value);
+        });
+    }
+}
+
+function renderizarDistribuicao() {
+    const container = document.getElementById("chartComponentes");
+    if (!container) return;
+
+    const itens = distribuicaoPeriodo.length > 0
+        ? distribuicaoPeriodo
+        : [
+            { nome: "Processamento (CPU)", porcentagem: 0, cor: "#ef4444" },
+            { nome: "Memória RAM", porcentagem: 0, cor: "#f59e0b" },
+            { nome: "Armazenamento (Disco)", porcentagem: 0, cor: "#3b82f6" },
+            { nome: "Rede / Latência", porcentagem: 0, cor: "#10b981" }
+        ];
+
+    container.innerHTML = itens.map(item => `
         <div class="comp-item">
             <div class="comp-header">
                 <span class="comp-label">${item.nome}</span>
@@ -225,5 +252,5 @@ function inicializarGrafico() {
                 <div class="comp-bar" style="width: ${item.porcentagem}%; background-color: ${item.cor};"></div>
             </div>
         </div>
-    `).join('');
+    `).join("");
 }
