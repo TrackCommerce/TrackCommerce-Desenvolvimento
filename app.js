@@ -2,14 +2,6 @@
 //  var ambiente_processo = 'producao';
 var ambiente_processo = 'desenvolvimento';
 
-//var ambiente_processo = 'producao';
-
-// var ambiente_processo = 'desenvolvimento';
-
-//var ambiente_processo = 'desenvolvimento';
-
-
-
 var caminho_env = ambiente_processo === 'producao' ? '.env' : '.env.dev';
 // Acima, temos o uso do operador ternário para definir o caminho do arquivo .env
 // A sintaxe do operador ternário é: condição ? valor_se_verdadeiro : valor_se_falso
@@ -99,13 +91,13 @@ app.get("/api/dashboard/local", async (req, res) => {
 });
 
 //app.get("/api/dashboard/local", (req, res) => {
-   // const arquivo = path.join(
-        //__dirname,
-        //"dados-locais",
-      //  "dashboard-local.json"
-    //);
+// const arquivo = path.join(
+//__dirname,
+//"dados-locais",
+//  "dashboard-local.json"
+//);
 
-  //  res.sendFile(arquivo);
+//  res.sendFile(arquivo);
 //});
 
 
