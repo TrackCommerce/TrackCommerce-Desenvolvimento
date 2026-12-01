@@ -128,14 +128,14 @@
         <article class="card-kpi card-situacao">
           <div class="kpi-topo">
             <h2>SITUAÇÃO ATUAL<br />DAS INSTÂNCIAS</h2>
-            <span class="badge-problemas" id="badgeProblemas">COM PROBLEMAS: 3/6</span>
+            <span class="badge-problemas" id="badgeProblemas">COM PROBLEMAS: --/--</span>
           </div>
 
           <div class="situacao-grid">
             <div class="subcard-situacao alerta" tabindex="0" data-situacao="alerta"
               aria-describedby="popoverAlerta">
               <span class="subcard-label">Em Alerta</span>
-              <strong class="subcard-numero numero-alerta" id="qtdEmAlerta">2</strong>
+              <strong class="subcard-numero numero-alerta" id="qtdEmAlerta">--</strong>
 
               <div class="popover-instancias" id="popoverAlerta" role="tooltip">
                 <div class="popover-titulo">Instâncias em Alerta agora</div>
@@ -145,11 +145,11 @@
 
             <div class="subcard-situacao downtime" tabindex="0" data-situacao="downtime"
               aria-describedby="popoverDowntime">
-              <span class="subcard-label">Downtime</span>
-              <strong class="subcard-numero numero-downtime" id="qtdDowntime">1</strong>
+              <span class="subcard-label">Possível Downtime</span>
+              <strong class="subcard-numero numero-downtime" id="qtdDowntime">--</strong>
 
               <div class="popover-instancias" id="popoverDowntime" role="tooltip">
-                <div class="popover-titulo">Instâncias em Downtime agora</div>
+                <div class="popover-titulo">Instâncias com Possível Downtime agora</div>
                 <ul class="popover-lista" id="listaInstanciasDowntime"></ul>
               </div>
             </div>
@@ -173,8 +173,8 @@
           </div>
 
           <div class="valor-destaque-req">
-            <strong id="valorMedioRequisicao">US$ 0,004</strong>
-            <span class="sub-info-req" id="resumoPersonalizacaoReq">Média configurada (padrão US$ 0,004)</span>
+            <strong id="valorMedioRequisicao">--</strong>
+            <span class="sub-info-req" id="resumoPersonalizacaoReq">Carregando dados do Bucket Gold...</span>
           </div>
 
           <div class="kpi-rodape">
@@ -192,7 +192,7 @@
         <article class="card-kpi card-financeiro">
           <div class="kpi-topo">
             <h2>PREJUÍZO FINANCEIRO</h2>
-            <span class="pill-comparativo positiva" id="pillComparativo">-20% ~ Média Anual</span>
+            <span class="pill-comparativo positiva" id="pillComparativo">--</span>
           </div>
 
           <div class="financeiro-subcards">
@@ -230,7 +230,7 @@
                   </div>
                 </div>
               </div>
-              <strong class="valor-fin" id="valorFinReferencia">US$ 740,0 MIL</strong>
+              <strong class="valor-fin" id="valorFinReferencia">--</strong>
               <span class="tag-composicao" id="tagComposicaoEsq">Prejuízo total</span>
             </div>
 
@@ -238,7 +238,7 @@
               <div class="subcard-fin-topo">
                 <span class="subcard-fin-titulo" id="tituloFinPeriodo">Prejuízo Últimos 6 Meses</span>
               </div>
-              <strong class="valor-fin" id="valorFinPeriodo">US$ 296,0 MIL</strong>
+              <strong class="valor-fin" id="valorFinPeriodo">--</strong>
               <span class="tag-composicao" id="tagComposicaoDir">Prejuízo total</span>
             </div>
           </div>
@@ -288,35 +288,35 @@
             <article class="card-interno card-linha">
               <div class="card-interno-topo">
                 <div class="titulo-com-info">
-                  <h3>Quantidade de Alertas e Downtimes</h3>
+                  <h3>Quantidade de Alertas e Possíveis Downtimes</h3>
                   <div class="info-tooltip-wrapper">
-                    <button type="button" class="btn-info btn-info-sm" aria-label="Informações sobre alertas e downtimes">i</button>
+                    <button type="button" class="btn-info btn-info-sm" aria-label="Informações sobre alertas e possíveis downtimes">i</button>
                     <div class="tooltip-info" role="tooltip">
-                      Evolução temporal de alertas disparados e ocorrências de downtime no intervalo selecionado. O selo à direita destaca o impacto financeiro apurado no período.
+                      Evolução temporal de alertas e possíveis downtimes abertos ao longo do intervalo selecionado (fecham apenas ao normalizar ou quando a instância fica inativa no BD). O selo à direita destaca o impacto financeiro apurado no período.
                     </div>
                   </div>
                 </div>
-                <span class="pill-impacto-periodo" id="pillImpactoPeriodo">-US$ 296,0 MIL</span>
+                <span class="pill-impacto-periodo" id="pillImpactoPeriodo">--</span>
               </div>
 
               <div class="legenda-linha">
                 <span><i class="ponto ponto-alerta"></i>Alertas</span>
-                <span><i class="ponto ponto-downtime"></i>Downtimes</span>
+                <span><i class="ponto ponto-downtime"></i>Possível Downtime</span>
               </div>
 
               <div class="corpo-grafico-linha">
                 <div class="canvas-linha-wrap">
-                  <canvas id="graficoAlertasDowntimes" aria-label="Gráfico de Quantidade de Alertas e Downtimes" role="img"></canvas>
+                  <canvas id="graficoAlertasDowntimes" aria-label="Gráfico de Quantidade de Alertas e Possíveis Downtimes" role="img"></canvas>
                 </div>
 
                 <div class="totais-laterais">
                   <div class="mini-kpi">
                     <span>Total de Alertas</span>
-                    <strong class="texto-vermelho" id="totalAlertasPeriodo">39</strong>
+                    <strong class="texto-vermelho" id="totalAlertasPeriodo">--</strong>
                   </div>
                   <div class="mini-kpi">
-                    <span>Total de Downtimes</span>
-                    <strong class="texto-escuro" id="totalDowntimesPeriodo">11</strong>
+                    <span>Total de Possível Downtime</span>
+                    <strong class="texto-escuro" id="totalDowntimesPeriodo">--</strong>
                   </div>
                 </div>
               </div>
@@ -400,11 +400,11 @@
               <div class="totais-componentes-rodape">
                 <div class="mini-kpi-rodape">
                   <span>Total de Alertas Moderados</span>
-                  <strong id="totalAlertasModerados">18</strong>
+                  <strong id="totalAlertasModerados">--</strong>
                 </div>
                 <div class="mini-kpi-rodape">
                   <span>Total de Alertas Críticos</span>
-                  <strong id="totalAlertasCriticos">21</strong>
+                  <strong id="totalAlertasCriticos">--</strong>
                 </div>
               </div>
             </article>
@@ -479,7 +479,7 @@
       <div class="modal-topo">
         <div>
           <h2 id="tituloModalRelatorio">Prévia do Relatório Executivo</h2>
-          <p>Resumo consolidado com base nos filtros ativos (dados simulados).</p>
+          <p>Resumo consolidado com base nos filtros ativos (Bucket Gold).</p>
         </div>
         <button type="button" class="btn-fechar-modal" id="btnFecharModalRelatorio" aria-label="Fechar relatório">&times;</button>
       </div>

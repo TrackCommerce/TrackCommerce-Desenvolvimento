@@ -186,6 +186,7 @@ html:-webkit-full-screen {
 }
 
 .card-kpi {
+  position: relative;
   background: #ffffff;
   border-radius: 16px;
   padding: 18px 20px;
@@ -666,6 +667,7 @@ html:-webkit-full-screen {
 }
 
 .card-interno {
+  position: relative;
   background: #f8faff;
   border: 1px solid #e8eef8;
   border-radius: 14px;
@@ -882,6 +884,54 @@ html:-webkit-full-screen {
 .badge-situacao.estavel {
   background: #dcfce7;
   color: #15803d;
+}
+
+.badge-situacao.inativa {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+/* Sobreposição isolada de erro por KPI */
+.kpi-erro-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(2px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 20px;
+  z-index: 25;
+}
+
+.kpi-erro-icone {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #b91c1c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.kpi-erro-titulo {
+  font-size: 13px;
+  font-weight: 700;
+  color: #14213d;
+}
+
+.kpi-erro-mensagem {
+  font-size: 12px;
+  color: #475569;
+  max-width: 320px;
+  line-height: 1.4;
 }
 
 /* Alertas Por Componente */
