@@ -1,5 +1,6 @@
-const LIMITE_MODERADO_DISCO = 70;
-const LIMITE_CRITICO_DISCO = 80;
+let LIMITE_MODERADO_DISCO = 70;
+let LIMITE_CRITICO_DISCO = 80;
+let requisicaoAtual = 0;
 
 let chartUsoDisco = null;
 let chartIoBytes = null;
@@ -295,11 +296,18 @@ function criarGraficoDuasLinhas(instanciaAtual, idCanvas, labels, dados1, cor1, 
 function renderizarParticoes(particoes) {
   const container = document.getElementById('lista-particoes');
   if (!container || !Array.isArray(particoes)) return;
+  if (particoes.length === 0) {
+    container.innerHTML = '<p class="text-muted">Nenhuma partição reportada.</p>';
+    definirTexto('disco-footer-critica', 'Maior ocupação: --');
+    return;
+  }
 
   let maisCheia = { mountpoint: '/', pct: 0 };
 
   container.innerHTML = particoes.slice(0, 3).map((p) => {
-    const pct = Math.round((p.usadoGb / p.totalGb) * 100);
+    const pct = p.percent != null
+      ? Math.round(p.percent)
+      : (p.totalGb > 0 ? Math.round((p.usadoGb / p.totalGb) * 100) : 0);
     if (pct > maisCheia.pct) maisCheia = { mountpoint: p.mountpoint, pct };
 
     let barClass = 'bar-green';
@@ -330,25 +338,27 @@ function renderizarParticoes(particoes) {
     `;
   }).join('');
 
-  const elCritica = document.getElementById('disco-footer-critica');
-  if (elCritica) {
-    elCritica.textContent = `Maior ocupação: ${maisCheia.mountpoint} (${maisCheia.pct}%)`;
-  }
+  definirTexto('disco-footer-critica', `Maior ocupação: ${maisCheia.mountpoint} (${maisCheia.pct}%)`);
 }
 
 function renderizarProcessosDisco(processos) {
   const tbody = document.getElementById('tabela-processos-disco');
   if (!tbody || !Array.isArray(processos)) return;
+  if (processos.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5">Sem processos de I/O registrados.</td></tr>';
+    return;
+  }
 
   tbody.innerHTML = processos.slice(0, 5).map((proc) => {
-    const total = (proc.leituraMbS + proc.escritaMbS).toFixed(1);
+    const leitura = Number(proc.leituraMbS) || 0;
+    const escrita = Number(proc.escritaMbS) || 0;
     return `
       <tr>
         <td class="pid">${proc.pid}</td>
         <td class="proc-name" title="${proc.nome}">${proc.nome}</td>
-        <td class="num proc-read">${proc.leituraMbS.toFixed(1)} MB/s</td>
-        <td class="num proc-write">${proc.escritaMbS.toFixed(1)} MB/s</td>
-        <td class="num proc-total">${total} MB/s</td>
+        <td class="num proc-read">${leitura.toFixed(1)} MB/s</td>
+        <td class="num proc-write">${escrita.toFixed(1)} MB/s</td>
+        <td class="num proc-total">${(leitura + escrita).toFixed(1)} MB/s</td>
       </tr>
     `;
   }).join('');
