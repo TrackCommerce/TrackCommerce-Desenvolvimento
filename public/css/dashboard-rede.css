@@ -181,8 +181,75 @@ main>*:last-child {
     background: #dc2626;
 }
 
+.status-pill.indisponivel {
+    background: #f1f5f9;
+    color: #475569;
+    border-color: #cbd5e1;
+}
+
+.status-pill.indisponivel .pill-dot {
+    background: #94a3b8;
+}
+
 .topbar-right {
-    gap: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.period-filter-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.period-filter-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.25px;
+    white-space: nowrap;
+}
+
+.period-group {
+    display: inline-flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+    height: 38px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.period-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 0 10px;
+    height: 30px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.period-btn:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.period-btn.active {
+    background: #14213d;
+    color: #ffffff;
+}
+
+.period-btn:focus-visible {
+    outline: 2px solid #e54d15;
+    outline-offset: 2px;
 }
 
 .server-selector {
@@ -294,6 +361,7 @@ main>*:last-child {
 }
 
 .card {
+    position: relative;
     background: #fff;
     border: 1px solid #e6e9ef;
     border-radius: 14px;
@@ -391,6 +459,17 @@ main>*:last-child {
 .badge-critico {
     background: #fee2e2;
     color: #dc2626;
+}
+
+.badge-nao-configurado {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px dashed #cbd5e1;
+}
+
+.badge-periodo-grafico {
+    background: #eef2ff;
+    color: #3730a3;
 }
 
 .kpi-limites-duplo {
@@ -680,6 +759,7 @@ main>*:last-child {
 }
 
 .metric-card {
+    position: relative;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -799,6 +879,56 @@ canvas {
     max-width: 100%;
 }
 
+/* Sobreposição isolada de indisponibilidade (padrão Central de Status) */
+.kpi-erro-overlay,
+.grafico-erro-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(2px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    padding: 16px;
+    z-index: 20;
+}
+
+.grafico-erro-overlay {
+    border-radius: 10px;
+    background: rgba(248, 250, 252, 0.96);
+    border: 1px dashed #cbd5e1;
+}
+
+.kpi-erro-icone {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #fee2e2;
+    color: #b91c1c;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 15px;
+}
+
+.kpi-erro-titulo {
+    font-size: 13px;
+    font-weight: 700;
+    color: #14213d;
+}
+
+.kpi-erro-mensagem {
+    font-size: 11.5px;
+    color: #475569;
+    max-width: 320px;
+    line-height: 1.4;
+}
+
 /* RESPONSIVIDADE E ADAPTAÇÃO PARA ZOOM */
 
 @media (max-width: 1250px) {
@@ -883,6 +1013,21 @@ canvas {
         height: 32px;
         padding: 0 10px;
         font-size: 11px;
+    }
+
+    .period-filter-label {
+        display: none;
+    }
+
+    .period-group {
+        height: 32px;
+        padding: 2px;
+    }
+
+    .period-btn {
+        height: 26px;
+        padding: 0 7px;
+        font-size: 10.5px;
     }
 
     .card {
