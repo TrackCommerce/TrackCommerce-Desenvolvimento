@@ -189,6 +189,10 @@ document.addEventListener('DOMContentLoaded', () => {
     renderizarDashboardGeral();
 
     carregarDashboardLocal();
+
+    if (typeof configurarBotaoTelaCheia === 'function') {
+        configurarBotaoTelaCheia();
+    }
 });
 
 

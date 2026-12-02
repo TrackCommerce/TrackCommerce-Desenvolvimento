@@ -547,4 +547,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Primeira carga + atualização periódica
   carregarDashboardRAM();
   setInterval(carregarDashboardRAM, INTERVALO_ATUALIZACAO_MS);
+
+  if (typeof configurarBotaoTelaCheia === 'function') {
+    configurarBotaoTelaCheia();
+  }
 });
