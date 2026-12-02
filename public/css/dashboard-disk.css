@@ -53,6 +53,9 @@ body.modo-tela-cheia main {
     margin-left: 0;
     width: 100%;
     max-width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
 }
 
 /* CABEÇALHO E AÇÕES */
@@ -1127,7 +1130,9 @@ canvas {
 
 @media (max-width: 768px) {
     main {
-        padding: 12px 10px 16px;
+        margin-left: 0;
+        width: 100%;
+        padding: 64px 10px 16px;
     }
 
     .title-orange {
@@ -1208,9 +1213,9 @@ canvas {
 
 @media (max-width: 480px) {
     main {
-        margin-left: 80px;
-        width: calc(100% - 80px);
-        padding: 10px 8px 14px;
+        margin-left: 0;
+        width: 100%;
+        padding: 64px 8px 14px;
     }
 
     .card {
