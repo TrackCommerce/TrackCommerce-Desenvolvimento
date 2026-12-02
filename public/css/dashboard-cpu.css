@@ -1,3 +1,9 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
 body {
     overflow-x: hidden;
     width: 100%;
@@ -6,38 +12,119 @@ body {
     font-family: "Outfit", sans-serif;
 }
 
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
 main {
     margin-left: 250px;
-    padding: 18px 28px;
+    padding: 18px 26px;
     min-height: 100vh;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    gap: 14px;
+    min-width: 0;
 }
+
+/* CABEÇALHO */
 
 .topbar {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 16px;
+    gap: 12px;
+    flex-wrap: wrap;
 }
 
-.topbar h1 {
+.topbar-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.topbar-eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.topbar-eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.sample-info {
+    font-size: 11px;
+    color: #6b7486;
+}
+
+.sample-info.stale {
+    color: #b45309;
+    font-weight: 600;
+}
+
+.title-orange {
     color: #e54d15;
     font-size: 22px;
     text-transform: uppercase;
     font-weight: 800;
     letter-spacing: -0.5px;
+    line-height: 1.15;
 }
 
-.topbar > div {
+.topbar-right {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.demo-selects {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.scenario-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #6b7486;
+    font-weight: 600;
+}
+
+.scenario-label select,
+.reset-btn {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 10px;
+    border: 1px solid #e6e9ef;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1a2233;
+    cursor: pointer;
+}
+
+.reset-btn:hover {
+    background: #f8fafc;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible {
+    outline: 2px solid #e54d15;
+    outline-offset: 2px;
 }
 
 .menu-btn {
-    background: white;
+    background: #ffffff;
     border: 1px solid #e6e9ef;
     cursor: pointer;
     padding: 8px 12px;
@@ -58,27 +145,186 @@ main {
     display: block;
 }
 
+/* RESUMO OPERACIONAL */
+
+.operational-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1px solid #e6e9ef;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 14px 8px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+.operational-summary > div {
+    padding: 0 14px;
+    border-right: 1px solid #e6e9ef;
+    min-width: 0;
+}
+
+.operational-summary > div:last-child {
+    border-right: 0;
+}
+
+.operational-summary span {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    color: #6b7486;
+    letter-spacing: 0.3px;
+    margin-bottom: 4px;
+}
+
+.operational-summary strong {
+    display: block;
+    font-size: 15px;
+    line-height: 1.35;
+    font-weight: 700;
+    color: #1a2233;
+    overflow-wrap: anywhere;
+}
+
+.high-data #server-status {
+    color: #b45309;
+}
+
+.stale-data #server-status,
+.stale-data .big {
+    color: #6b7486;
+}
+
+/* LAYOUT PRINCIPAL */
+
+.dashboard-cpu-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 16px;
+    width: 100%;
+    flex: 1;
+    align-items: stretch;
+}
+
+.col-esquerda {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 14px;
+    min-width: 0;
+}
+
+.col-direita {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
 .card {
     background: #ffffff;
     border-radius: 14px;
-    padding: 18px 20px;
+    padding: 16px 20px;
     box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
     border: 1px solid #e6e9ef;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
 }
+
+.card-title {
+    text-align: left;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #1a2233;
+}
+
+/* USO DE CPU */
+
+.chart-key {
+    display: flex;
+    gap: 16px;
+    font-size: 11px;
+    color: #6b7486;
+    margin-bottom: 8px;
+}
+
+.chart-key span::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 100%;
+    margin-right: 6px;
+}
+
+.key-server::before {
+    background: #e54d15;
+}
+
+.key-process::before {
+    background: #0284c7;
+}
+
+.horizontal-align {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+}
+
+.col-esquerda .card:first-child .chart-box {
+    width: 74%;
+    height: 145px;
+    position: relative;
+    min-width: 0;
+}
+
+.valor-destaque {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex-shrink: 0;
+}
+
+.big {
+    font-size: 46px;
+    font-weight: 800;
+    color: #1a2233;
+    line-height: 1;
+}
+
+.sub-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #8c97b0;
+    text-transform: uppercase;
+    margin-top: 4px;
+    text-align: right;
+}
+
+.metric-context,
+.table-help {
+    font-size: 11px;
+    color: #6b7486;
+    line-height: 1.45;
+}
+
+.metric-context {
+    margin-top: 8px;
+}
+
+.card[aria-label="Fila de CPU"] .metric-context {
+    margin: 0 0 8px;
+}
+
+/* TABELA E DETALHES DE PROCESSOS */
 
 .card table {
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
-}
-
-.card table td {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 8px 10px;
-    border-bottom: 1px solid #e6e9ef;
-    font-size: 11px;
+    margin: 4px 0 8px;
 }
 
 .card table th {
@@ -91,130 +337,122 @@ main {
     text-align: left;
 }
 
-.card table .num {
-    text-align: right;
+.card table th:first-child { width: 15%; }
+.card table th:nth-child(2) { width: 41%; }
+.card table th:nth-child(3) { width: 20%; }
+.card table th:nth-child(4) { width: 24%; }
+
+.card table td {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 10px;
+    border-bottom: 1px solid #e6e9ef;
+    font-size: 12px;
+    vertical-align: middle;
 }
 
-.dashboard-cpu-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 4.5fr) minmax(0, 5.5fr);
-    gap: 18px;
-    width: 100%;
-    flex: 1;
-    align-items: stretch;
-}
-
-.col-esquerda,
-.col-direita {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    height: 100%;
-    min-width: 0;
-}
-
-.col-esquerda .card:last-child,
-.col-direita .card:last-child {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-}
-
-.col-esquerda .card:last-child table {
-    width: 100%;
-    flex: 1;
-    display: table;
-    height: 100%;
-    margin-top: 4px;
-    border-collapse: collapse;
-}
-
-.col-esquerda .card:last-child thead {
-    flex-shrink: 0;
-}
-
-.col-esquerda .card:last-child tbody {
-    height: 100%;
-}
-
-.col-esquerda .card:last-child tbody tr {
-    height: 20%;
+.card table tbody tr {
     transition: background-color 0.15s ease;
 }
 
-.col-esquerda .card:last-child tbody tr:hover {
+.card table tbody tr:hover {
     background-color: #f8fafc;
 }
 
-.col-esquerda .card:last-child td {
-    vertical-align: middle;
-    padding: 10px 10px;
-    font-size: 12px;
-}
-
-.col-esquerda .card:last-child tbody tr:last-child td {
+.card table tbody tr:last-child td {
     border-bottom: none;
 }
 
-.col-esquerda .card:last-child td.pid {
+.card table td.pid {
     font-weight: 700;
     color: #4b5563;
 }
 
-.card-title {
-    text-align: left;
-    margin-bottom: 16px;
-    font-size: 14px;
+.card table .num {
+    text-align: right;
+}
+
+.process-row.selected {
+    background: #fef3c7;
+}
+
+.process-row.selected:hover {
+    background: #fde68a;
+}
+
+.process-row.selected td.cpu {
+    color: #b45309;
     font-weight: 800;
-    text-transform: uppercase;
-    color: #1a2233;
 }
 
-.horizontal-align {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 20px;
+.process-button {
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    color: inherit;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.col-esquerda .card:first-child .chart-box {
-    width: 65%;
-    height: 90px;
-    position: relative;
-    min-width: 0;
+.process-button:hover {
+    text-decoration: underline;
 }
 
-.valor-destaque {
+.process-detail {
+    border-top: 1px solid #e6e9ef;
+    margin-top: 10px;
+    padding-top: 12px;
+    font-size: 12px;
+    line-height: 1.45;
+    flex: 1;
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
+    justify-content: center;
 }
 
-.big {
-    font-size: 44px;
-    font-weight: 800;
-    color: #1a2233;
-    line-height: 1;
+.process-detail h3 {
+    font-size: 14px;
+    margin-bottom: 8px;
 }
 
-.sub-label {
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 6px 0 8px;
+}
+
+.detail-grid span {
+    display: block;
+    font-size: 10px;
+    color: #6b7486;
+    margin-bottom: 2px;
+}
+
+.detail-grid strong {
+    font-weight: 700;
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+}
+
+.process-detail .finding {
+    color: #6b7486;
     font-size: 11px;
-    font-weight: 600;
-    color: #8c97b0;
-    text-transform: uppercase;
-    margin-top: 4px;
 }
 
-.full-width {
-    width: 100%;
-    height: 150px;
-    position: relative;
-}
+/* NÚCLEOS LÓGICOS */
 
 .cores-container {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
     flex: 1;
     justify-content: center;
 }
@@ -222,7 +460,7 @@ main {
 .core-item {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
 }
 
 .core-header {
@@ -251,59 +489,64 @@ main {
 .core-bar-fill {
     height: 100%;
     border-radius: 999px;
-    transition: width 0.4s ease;
+}
+
+/* FILA DE CPU */
+
+.full-width {
+    width: 100%;
+    height: 135px;
+    position: relative;
+}
+
+/* QUEM CONSOME A CPU (ROSCA) */
+
+.col-direita .card:last-child {
+    flex: 1;
 }
 
 .modo-container {
     display: flex;
     flex-direction: row;
     align-items: center;
-    justify-content: space-evenly;
-    gap: 24px;
+    justify-content: space-between;
+    gap: 18px;
     flex: 1;
     width: 100%;
-    padding: 10px 16px;
-    box-sizing: border-box;
+    padding: 6px 0;
 }
 
 .doughnut-box {
-    width: 230px;
-    height: 230px;
+    width: 150px;
+    height: 150px;
     position: relative;
     flex-shrink: 0;
 }
 
 .legend-list {
     width: 100%;
-    max-width: 290px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
 }
 
 .legend-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 14px;
+    padding: 8px 12px;
     background: #f8fafc;
     border: 1px solid #e6e9ef;
-    border-radius: 10px;
-    font-size: 13px;
+    border-radius: 8px;
+    font-size: 12.5px;
     font-weight: 600;
     color: #4b5563;
-    transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.legend-item:hover {
-    background: #f1f4f9;
-    border-color: #d8dde6;
 }
 
 .leg-left {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
 .dot {
@@ -317,10 +560,64 @@ main {
 .leg-right {
     color: #1a2233;
     font-weight: 800;
-    font-size: 14px;
+    font-size: 13px;
+}
+
+/* MODO TELA CHEIA (PAINEL TV EM UMA TELA) */
+
+@media (min-width: 1025px) {
+    body.modo-tela-cheia main {
+        height: 100dvh;
+        min-height: 0;
+        overflow: hidden;
+        padding: 14px 22px;
+        gap: 10px;
+    }
+
+    body.modo-tela-cheia .dashboard-cpu-layout {
+        min-height: 0;
+        gap: 12px;
+    }
+
+    body.modo-tela-cheia .col-esquerda {
+        grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.15fr);
+        min-height: 0;
+    }
+
+    body.modo-tela-cheia .col-direita {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr);
+        min-height: 0;
+    }
+
+    body.modo-tela-cheia .col-esquerda .card:first-child .chart-box {
+        height: 100%;
+        min-height: 0;
+    }
+
+    body.modo-tela-cheia .full-width {
+        flex: 1;
+        height: auto;
+        min-height: 0;
+    }
+
+    body.modo-tela-cheia .detail-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
 }
 
 /* RESPONSIVIDADE */
+
+@media (max-width: 1150px) {
+    .operational-summary {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+
+    .operational-summary > div:nth-child(2) {
+        border-right: 0;
+    }
+}
 
 @media (max-width: 1024px) {
     main {
@@ -334,13 +631,8 @@ main {
         grid-template-columns: 1fr;
     }
 
-    .col-esquerda .card:last-child,
-    .col-direita .card:last-child {
-        flex: auto;
-    }
-
-    .modo-container {
-        padding: 10px 0;
+    .col-esquerda {
+        grid-template-rows: auto auto;
     }
 }
 
@@ -349,19 +641,19 @@ main {
         padding: 14px 12px;
     }
 
-    .topbar h1 {
+    .title-orange {
         font-size: 18px;
     }
 
     .horizontal-align {
         flex-direction: column-reverse;
         align-items: flex-start;
-        gap: 12px;
+        gap: 10px;
     }
 
     .col-esquerda .card:first-child .chart-box {
         width: 100%;
-        height: 80px;
+        height: 130px;
     }
 
     .valor-destaque {
@@ -372,24 +664,18 @@ main {
         font-size: 38px;
     }
 
-    .card {
-        padding: 16px;
+    .detail-grid {
+        grid-template-columns: 1fr 1fr;
     }
 
     .modo-container {
         flex-direction: column;
-        justify-content: center;
-        gap: 18px;
-        padding: 8px 0;
+        align-items: center;
     }
 
     .doughnut-box {
-        width: 180px;
-        height: 180px;
-    }
-
-    .legend-list {
-        max-width: 100%;
+        width: 160px;
+        height: 160px;
     }
 }
 
@@ -401,8 +687,12 @@ main {
         padding: 10px 8px;
     }
 
-    .topbar > div {
-        gap: 8px;
+    .operational-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .operational-summary > div {
+        border-right: 0;
     }
 
     .menu-btn,
@@ -413,21 +703,5 @@ main {
     .menu-btn img,
     .menu-btn-back img {
         width: 18px;
-    }
-
-    .card {
-        padding: 12px 14px;
-    }
-
-    .doughnut-box {
-        width: 140px;
-        height: 140px;
-    }
-
-    .card table {
-        display: block;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        min-width: 320px;
     }
 }
