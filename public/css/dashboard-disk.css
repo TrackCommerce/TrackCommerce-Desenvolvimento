@@ -98,9 +98,58 @@ body.modo-tela-cheia main {
 
 .title-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 10px;
     min-width: 0;
+    flex-wrap: wrap;
+}
+
+.server-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    color: #1a2233;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.server-pill strong {
+    font-weight: 700;
+    color: #1a2233;
+}
+
+.server-pill small {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.server-pill-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    flex-shrink: 0;
+}
+
+.server-pill.atencao .server-pill-dot {
+    background: #f59e0b;
+}
+
+.server-pill.critico .server-pill-dot {
+    background: #ef4444;
+}
+
+.server-pill.estavel .server-pill-dot {
+    background: #10b981;
 }
 
 .title-orange {
