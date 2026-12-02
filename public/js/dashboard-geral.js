@@ -95,7 +95,8 @@ function renderizarProcessos() {
 }
 
 function renderizarDashboardGeral() {
-  servidorAtual = dadosRecebidos || { ...obterServidorAtual(), simulado: true };
+  if (!dadosRecebidos) return;
+  servidorAtual = dadosRecebidos;
   document.getElementById('servidor-nome').textContent = servidorAtual.nome;
   document.getElementById('origem-dados').textContent = `Visão da última captura e histórico de utilização dos recursos do servidor.${servidorAtual.simulado ? ' Dados simulados.' : ''}`;
   document.getElementById('ultima-captura').textContent = servidorAtual.captura
@@ -129,8 +130,11 @@ async function carregarDashboardLocal() {
 
     try {
 
-        const identificador =
-            "330efa59-52a3-45b0-b177-f0257fe345d7";
+        const identificador = new URLSearchParams(window.location.search).get("identificador");
+        if (!identificador || !/^[a-f0-9]{8}(?:[-_][a-f0-9]{4}){3}[-_][a-f0-9]{12}$/i.test(identificador)) {
+            throw new Error("Selecione uma instância válida na lista de servidores.");
+        }
+        sessionStorage.setItem("SERVIDOR_SELECIONADO_IDENTIFICADOR", identificador);
 
         const resposta = await fetch(
             `/api/dashboard/local?identificador=${encodeURIComponent(identificador)}`,
@@ -140,9 +144,8 @@ async function carregarDashboardLocal() {
         );
 
         if (!resposta.ok) {
-            throw new Error(
-                `Erro HTTP: ${resposta.status}`
-            );
+            const erro = await resposta.json().catch(() => ({}));
+            throw new Error(erro.erro || `Falha ao carregar métricas (${resposta.status}).`);
         }
 
         const jsonGold = await resposta.json();
@@ -151,23 +154,15 @@ async function carregarDashboardLocal() {
 
         window.atualizarDashboardComJson(jsonAdaptado);
 
-        console.log("JSON recebido do S3:", jsonGold);
-
-        console.log("JSON adaptado:", jsonAdaptado);
-
-        console.log(
-            "Dashboard alimentada com sucesso pelo S3!"
-        );
-
     } catch (erro) {
-
-        console.error(
-            "Erro ao carregar dados do S3:",
-            erro
-        );
-
-        document.getElementById("origem-dados").textContent =
-            "Falha ao consultar o S3. Dados simulados ou desatualizados.";
+        dadosRecebidos = null;
+        servidorAtual = null;
+        if (graficoHistorico) { graficoHistorico.destroy(); graficoHistorico = null; }
+        document.querySelectorAll("#servidor-nome, #servidor-status, #ultima-captura, #valor-cpu, #valor-ram, #valor-disco, #rede-download, #rede-upload, #status-cpu, #status-ram, #status-disco, #status-rede, #link-status-cpu, #link-status-ram, #link-status-disco, #link-status-rede, #ram-total, #ram-usado, #ram-disponivel, #disco-total, #disco-usado, #disco-disponivel").forEach(el => { el.textContent = "—"; });
+        document.querySelectorAll(".progress span").forEach(el => { el.style.width = "0"; });
+        document.getElementById("tabela-processos-geral").replaceChildren();
+        document.getElementById("historico-descricao").textContent = "Histórico indisponível.";
+        document.getElementById("origem-dados").textContent = erro.message || "Falha ao carregar a dashboard.";
     }
 }
 
@@ -176,12 +171,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.querySelectorAll('[data-metrica]').forEach(botao =>
         botao.addEventListener('click', () =>
-            renderizarGrafico(botao.dataset.metrica)
+            servidorAtual && renderizarGrafico(botao.dataset.metrica)
         )
     );
 
     document.getElementById('busca-processo')
-        .addEventListener('input', renderizarProcessos);
+        .addEventListener('input', () => { if (servidorAtual) renderizarProcessos(); });
 
     document.getElementById('btn-atualizar')
         .addEventListener('click', carregarDashboardLocal);

@@ -1,6 +1,7 @@
 var usuarioModel = require("../models/usuarioModel");
 var { ehUsuarioGestor } = require("./centralStatusController");
 var { cyrb53 } = require("../../public/js/hash");
+var sessaoDashboard = require("../sessao-dashboard");
 
 function cadastrar(req, res) {
     var nome = req.body.nomeServer;
@@ -134,6 +135,7 @@ function autenticar(req, res) {
 
                         var ehGestor = ehUsuarioGestor(usuario);
 
+                        sessaoDashboard.criar(req, res, usuario.id_usuario);
                         res.status(200).json({
                             id_usuario: usuario.id_usuario,
                             nome: usuario.nome,

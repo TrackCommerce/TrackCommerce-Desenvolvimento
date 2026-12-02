@@ -20,6 +20,8 @@ var express = require("express");
 var cors = require("cors");
 var path = require("path");
 const { S3Client, GetObjectCommand } = require("@aws-sdk/client-s3");
+const sessaoDashboard = require("./src/sessao-dashboard");
+const instanciaModel = require("./src/models/instanciaModel");
 
 const s3 = new S3Client({
     region: process.env.AWS_REGION
@@ -58,7 +60,7 @@ app.use("/gestores", gestorRouter);
 app.use("/central-status", centralStatusRouter);
 app.use("/alertas", alertasRouter);
 
-app.get("/api/dashboard/local", async (req, res) => {
+app.get("/api/dashboard/local", sessaoDashboard.exigir, async (req, res) => {
     try {
         const identificador = req.query.identificador;
 
@@ -68,6 +70,9 @@ app.get("/api/dashboard/local", async (req, res) => {
                 erro: "Identificador inválido"
             });
         }
+
+        const autorizadas = await instanciaModel.pertenceAoUsuario(req.idUsuarioAutenticado, identificador);
+        if (!autorizadas.length) return res.status(404).json({ erro: "Instância não encontrada" });
 
         const nomeArquivo =
             `${identificador.replace(/-/g, "_")}_metricas.json`;
@@ -88,10 +93,13 @@ app.get("/api/dashboard/local", async (req, res) => {
         return res.json(JSON.parse(conteudo));
 
     } catch (erro) {
-        console.error("Erro ao consultar Gold:", erro);
+        if (erro.name === "NoSuchKey" || erro.$metadata?.httpStatusCode === 404) {
+            return res.status(404).json({ erro: "Métricas não disponíveis" });
+        }
+        console.error("Erro ao consultar métricas Gold:", erro.name || "Erro");
 
-        return res.status(500).json({
-            erro: "Erro ao buscar dados do S3"
+        return res.status(503).json({
+            erro: "Não foi possível consultar as métricas"
         });
     }
 });

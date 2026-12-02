@@ -36,76 +36,64 @@ async function listarInstancias() {
         });
     }
 
-    fetch(`/instancia/listar/${id}`)
-        .then(resposta => resposta.json())
-        .then(resposta => {
-            const card = document.getElementById("instancia");
-            
-            card.innerHTML = "";
-
-            if (resposta != null && resposta.length > 0) {
-                for (let i = 0; i < resposta.length; i++) {
-                    const nomeSeguroAttr = String(resposta[i].nome || "")
-                        .replace(/\\/g, "\\\\")
-                        .replace(/'/g, "\\'");
-                    const identSeguroAttr = String(resposta[i].identificador || "")
-                        .replace(/\\/g, "\\\\")
-                        .replace(/'/g, "\\'");
-                    const botaoEditarHtml = podeEditar ? `
-                        <button class="btn-editar" onclick="prepararEdicao(${resposta[i].id_instancia})">
-                            <img src="./assets/imgs/edit.svg" alt="Editar">
-                        </button>
-                    ` : '';
-
-                    card.innerHTML += `
-                        <div class="card">
-                            ${botaoEditarHtml}
-                            
-                            <div class="icone verde"><img src="./assets/imgs/server.png" alt=""></div>
-                            
-                            <div class="texto">
-                                <div class="titulo-status">
-                                    <h3>${resposta[i].nome}</h3>
-                                    <span class="status verde-texto">SAUDÁVEL</span>
-                                </div>
-                                <p>${resposta[i].descricao || 'Nenhuma descrição definida ainda.'}</p>
-                            </div>
-                            
-                            <div class="card-acoes">
-                                <button type="button" class="btn-relatorio-pdf"
-                                    title="Baixar retrospectiva dos últimos 30 dias em PDF"
-                                    onclick="gerarRelatorioMensalPDF(${resposta[i].id_instancia}, '${nomeSeguroAttr}', this)">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                        <polyline points="14 2 14 8 20 8" />
-                                        <line x1="8" y1="13" x2="16" y2="13" />
-                                        <line x1="8" y1="17" x2="16" y2="17" />
-                                    </svg>
-                                    <span>Relatório 30d (PDF)</span>
-                                </button>
-                                <a href="javascript:void(0)" onclick="selecionarServidor('estavel', '${nomeSeguroAttr}', null, '${identSeguroAttr}')">
-                                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                                </a>
-                            </div>
-                        </div>
-                    `;
+    const container = document.getElementById("instancia");
+    container.textContent = "Carregando servidores...";
+    try {
+        const resposta = await fetch(`/instancia/listar/${encodeURIComponent(id)}`);
+        if (!resposta.ok) throw new Error(resposta.status === 401 ? "Sessão expirada. Entre novamente." : "Não foi possível carregar os servidores.");
+        const instancias = resposta.status === 204 ? [] : await resposta.json();
+        // Limita leituras simultâneas sem impedir o carregamento das demais máquinas.
+        let indice = 0;
+        async function carregar() {
+            while (indice < instancias.length) {
+                const instancia = instancias[indice++];
+                try {
+                    const r = await fetch(`/api/dashboard/local?identificador=${encodeURIComponent(instancia.identificador)}`, { cache: "no-store" });
+                    if (!r.ok) throw new Error(r.status === 404 ? "Métricas indisponíveis" : "Falha ao consultar métricas");
+                    instancia.dados = interpretarJsonDashboard(adaptarJsonGold(await r.json()));
+                } catch (erro) {
+                    instancia.erroMetricas = erro.message;
                 }
-            } else {
-                card.innerHTML = `<h1>Sem instâncias cadastradas</h1>`;
             }
-
-            // Garante que cards existentes/estáticos também respeitem o bloqueio
-            if (!podeEditar) {
-                document.querySelectorAll(".btn-editar").forEach(btn => {
-                    btn.classList.add("bloqueado");
-                    btn.style.setProperty("display", "none", "important");
-                });
-            }
-        })
-        .catch(erro => {
-            console.error("Erro ao listar instâncias:", erro);
+        }
+        await Promise.all(Array.from({ length: Math.min(instancias.length, 5) }, carregar));
+        const ordem = { critico: 0, atencao: 1, normal: 2 };
+        instancias.sort((a, b) => (ordem[a.dados?.status] ?? 3) - (ordem[b.dados?.status] ?? 3));
+        container.replaceChildren();
+        if (!instancias.length) container.textContent = "Sem instâncias cadastradas";
+        instancias.forEach(instancia => {
+            const dados = instancia.dados;
+            const cores = { critico: "vermelho", atencao: "amarelo", normal: "verde" };
+            const cor = cores[dados?.status] || "indisponivel";
+            const card = document.createElement("div");
+            card.className = "card";
+            card.innerHTML = `
+                ${podeEditar ? '<button class="btn-editar"><img src="./assets/imgs/edit.svg" alt="Editar"></button>' : ""}
+                <div class="icone"><img src="./assets/imgs/server.png" alt=""></div>
+                <div class="texto"><div class="titulo-status"><h3></h3><span class="status"></span></div><p></p><small></small></div>
+                <div class="card-acoes">
+                  <button type="button" class="btn-relatorio-pdf" title="Baixar retrospectiva dos últimos 30 dias em PDF">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg><span>Relatório 30d (PDF)</span>
+                  </button>
+                  <a class="botao" aria-label="Abrir dashboard"><img src="./assets/imgs/arrow-right.png" alt=""></a>
+                </div>`;
+            card.querySelector(".icone").classList.add(cor);
+            const status = card.querySelector(".status");
+            status.classList.add(`${cor}-texto`);
+            status.textContent = dados ? dados.statusTexto : instancia.erroMetricas;
+            card.querySelector("h3").textContent = dados?.nome || instancia.nome || "Nome indisponível";
+            card.querySelector("p").textContent = instancia.descricao || "Nenhuma descrição definida ainda.";
+            card.querySelector("small").textContent = dados ? `Última captura: ${new Date(dados.captura).toLocaleString("pt-BR")} · Status online desconhecido` : "Status online desconhecido";
+            if (podeEditar) card.querySelector(".btn-editar").addEventListener("click", () => prepararEdicao(instancia.id_instancia));
+            card.querySelector(".btn-relatorio-pdf").addEventListener("click", function () {
+                gerarRelatorioMensalPDF(instancia.id_instancia, dados?.nome || instancia.nome, this);
+            });
+            card.querySelector("a.botao").href = `dashboard/dashboard-geral.html?identificador=${encodeURIComponent(instancia.identificador)}`;
+            container.appendChild(card);
         });
+    } catch (erro) {
+        container.textContent = erro.message || "Falha ao carregar a lista de servidores.";
+    }
 }
 
 function prepararEdicao(idDaInstanciaClicada) {
