@@ -43,14 +43,14 @@ async function listarInstancias() {
             
             card.innerHTML = "";
 
+            const idEmpresa = sessionStorage.getItem("FK_EMPRESA")
+                || sessionStorage.getItem("ID_EMPRESA")
+                || (Array.isArray(resposta) && resposta.length > 0 ? resposta[0].fk_empresa : "")
+                || "";
+
+            carregarBotaoRelatorioEmpresaTopo(idEmpresa);
+
             if (resposta != null && resposta.length > 0) {
-                const idEmpresa = sessionStorage.getItem("FK_EMPRESA")
-                    || sessionStorage.getItem("ID_EMPRESA")
-                    || resposta[0].fk_empresa
-                    || "";
-
-                const relatoriosPorInstancia = await buscarRelatoriosMensaisEmpresa(idEmpresa);
-
                 for (let i = 0; i < resposta.length; i++) {
                     const inst = resposta[i];
                     const nomeSeguroAttr = String(inst.nome || "")
@@ -64,9 +64,6 @@ async function listarInstancias() {
                             <img src="./assets/imgs/edit.svg" alt="Editar">
                         </button>
                     ` : '';
-
-                    const mesesDisponiveis = relatoriosPorInstancia[String(inst.id_instancia)] || [];
-                    const blocoRelatorioHtml = montarBlocoRelatorioMensal(inst.id_instancia, idEmpresa, mesesDisponiveis);
 
                     card.innerHTML += `
                         <div class="card">
@@ -82,12 +79,9 @@ async function listarInstancias() {
                                 <p>${inst.descricao || 'Nenhuma descrição definida ainda.'}</p>
                             </div>
                             
-                            <div class="card-acoes">
-                                ${blocoRelatorioHtml}
-                                <a href="javascript:void(0)" onclick="selecionarServidor('estavel', '${nomeSeguroAttr}', null, '${identSeguroAttr}')">
-                                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                                </a>
-                            </div>
+                            <a href="javascript:void(0)" onclick="selecionarServidor('estavel', '${nomeSeguroAttr}', null, '${identSeguroAttr}')">
+                                <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
+                            </a>
                         </div>
                     `;
                 }
@@ -105,89 +99,82 @@ async function listarInstancias() {
         })
         .catch(erro => {
             console.error("Erro ao listar instâncias:", erro);
+            const idEmpresaFallback = sessionStorage.getItem("FK_EMPRESA") || sessionStorage.getItem("ID_EMPRESA") || "";
+            carregarBotaoRelatorioEmpresaTopo(idEmpresaFallback);
         });
 }
 
-async function buscarRelatoriosMensaisEmpresa(idEmpresa) {
-    if (!idEmpresa) return {};
+async function carregarBotaoRelatorioEmpresaTopo(idEmpresa) {
+    const botao = document.getElementById("btnRelatorioEmpresaTopo");
+    const subtitulo = document.getElementById("subtituloRelatorioEmpresa");
+    const select = document.getElementById("selectMesRelatorioEmpresa");
+    if (!botao || !subtitulo) return;
+
+    if (!idEmpresa) {
+        botao.disabled = true;
+        botao.classList.add("btn-relatorio-indisponivel");
+        subtitulo.textContent = "Sem relatório mensal disponível";
+        return;
+    }
+
     try {
         const res = await fetch(`/alertas/empresa/${encodeURIComponent(idEmpresa)}/relatorios`);
-        if (!res.ok) return {};
+        if (!res.ok) throw new Error("Falha ao consultar relatórios.");
         const dados = await res.json();
-        return (dados && dados.porInstancia) ? dados.porInstancia : {};
+        const meses = (dados && Array.isArray(dados.meses)) ? dados.meses : [];
+
+        if (meses.length === 0) {
+            botao.disabled = true;
+            botao.classList.add("btn-relatorio-indisponivel");
+            if (select) select.hidden = true;
+            subtitulo.textContent = "Sem relatório mensal disponível";
+            return;
+        }
+
+        const maisRecente = meses[0];
+        botao.disabled = false;
+        botao.classList.remove("btn-relatorio-indisponivel");
+        botao.setAttribute("data-empresa", String(idEmpresa));
+        botao.setAttribute("data-mes", maisRecente.mes);
+        botao.setAttribute("title", `Baixar ${maisRecente.rotulo} consolidado de todas as instâncias (PDF no S3)`);
+        subtitulo.textContent = `${maisRecente.rotulo} (Todas as instâncias)`;
+
+        if (select) {
+            if (meses.length > 1) {
+                select.innerHTML = meses
+                    .map(m => `<option value="${m.mes}" data-rotulo="${m.rotulo}">${m.competencia}</option>`)
+                    .join("");
+                select.hidden = false;
+            } else {
+                select.hidden = true;
+            }
+        }
     } catch (erro) {
-        console.warn("Não foi possível consultar relatórios mensais no S3:", erro);
-        return {};
+        console.warn("Não foi possível consultar relatórios mensais consolidados no S3:", erro);
+        botao.disabled = true;
+        botao.classList.add("btn-relatorio-indisponivel");
+        subtitulo.textContent = "Sem relatório mensal disponível";
     }
 }
 
-function montarBlocoRelatorioMensal(idInstancia, idEmpresa, mesesDisponiveis) {
-    const iconePdfSvg = `
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="8" y1="13" x2="16" y2="13" />
-            <line x1="8" y1="17" x2="16" y2="17" />
-        </svg>
-    `;
-
-    if (!Array.isArray(mesesDisponiveis) || mesesDisponiveis.length === 0) {
-        return `
-            <div class="relatorio-mensal-box">
-                <button type="button" class="btn-relatorio-pdf btn-relatorio-indisponivel" disabled
-                    title="Nenhum relatório mensal foi gerado no S3 para este servidor ainda">
-                    ${iconePdfSvg}
-                    <span>Baixar Relatório (PDF)</span>
-                </button>
-                <span class="relatorio-mensal-subtitulo">Sem relatório mensal disponível</span>
-            </div>
-        `;
-    }
-
-    const maisRecente = mesesDisponiveis[0];
-    const seletorMesHtml = mesesDisponiveis.length > 1 ? `
-        <select class="select-mes-relatorio" aria-label="Selecionar mês do relatório"
-            onchange="atualizarMesRelatorioCard(${idInstancia}, this)">
-            ${mesesDisponiveis.map(m => `<option value="${m.mes}" data-rotulo="${m.rotulo}">${m.competencia}</option>`).join("")}
-        </select>
-    ` : "";
-
-    return `
-        <div class="relatorio-mensal-box" id="relatorio-box-${idInstancia}">
-            <div class="relatorio-mensal-controles">
-                ${seletorMesHtml}
-                <button type="button" class="btn-relatorio-pdf"
-                    id="btn-relatorio-${idInstancia}"
-                    data-mes="${maisRecente.mes}"
-                    title="Baixar ${maisRecente.rotulo} (PDF armazenado no S3)"
-                    onclick="baixarRelatorioMensalS3(${idInstancia}, '${idEmpresa}', this)">
-                    ${iconePdfSvg}
-                    <span>Baixar Relatório (PDF)</span>
-                </button>
-            </div>
-            <span class="relatorio-mensal-subtitulo" id="subtitulo-relatorio-${idInstancia}">${maisRecente.rotulo}</span>
-        </div>
-    `;
-}
-
-function atualizarMesRelatorioCard(idInstancia, selectEl) {
+function atualizarMesRelatorioEmpresa(selectEl) {
     const opcao = selectEl.options[selectEl.selectedIndex];
     const mes = selectEl.value;
     const rotulo = (opcao && opcao.getAttribute("data-rotulo")) || `Relatório ${mes}`;
 
-    const botao = document.getElementById(`btn-relatorio-${idInstancia}`);
-    const subtitulo = document.getElementById(`subtitulo-relatorio-${idInstancia}`);
+    const botao = document.getElementById("btnRelatorioEmpresaTopo");
+    const subtitulo = document.getElementById("subtituloRelatorioEmpresa");
     if (botao) {
         botao.setAttribute("data-mes", mes);
-        botao.setAttribute("title", `Baixar ${rotulo} (PDF armazenado no S3)`);
+        botao.setAttribute("title", `Baixar ${rotulo} consolidado de todas as instâncias (PDF no S3)`);
     }
     if (subtitulo) {
-        subtitulo.textContent = rotulo;
+        subtitulo.textContent = `${rotulo} (Todas as instâncias)`;
     }
 }
 
-async function baixarRelatorioMensalS3(idInstancia, idEmpresa, botao) {
+async function baixarRelatorioEmpresaS3(botao) {
+    const idEmpresa = botao && botao.getAttribute("data-empresa");
     const mes = botao && botao.getAttribute("data-mes");
     if (!idEmpresa || !mes) {
         alert("Não foi possível identificar a empresa ou o mês do relatório.");
@@ -199,10 +186,10 @@ async function baixarRelatorioMensalS3(idInstancia, idEmpresa, botao) {
     botao.innerHTML = "<span>Baixando PDF...</span>";
 
     try {
-        const url = `/alertas/instancia/${encodeURIComponent(idInstancia)}/relatorio-pdf?empresa=${encodeURIComponent(idEmpresa)}&mes=${encodeURIComponent(mes)}`;
+        const url = `/alertas/empresa/${encodeURIComponent(idEmpresa)}/relatorio-pdf?mes=${encodeURIComponent(mes)}`;
         const resposta = await fetch(url);
         if (!resposta.ok) {
-            let mensagemErro = "Não foi possível baixar o relatório mensal em PDF.";
+            let mensagemErro = "Não foi possível baixar o relatório mensal consolidado em PDF.";
             try {
                 const jsonErro = await resposta.json();
                 if (jsonErro && jsonErro.mensagem) mensagemErro = jsonErro.mensagem;
@@ -213,7 +200,7 @@ async function baixarRelatorioMensalS3(idInstancia, idEmpresa, botao) {
         const blob = await resposta.blob();
         const disposicao = resposta.headers.get("Content-Disposition") || "";
         const matchNome = /filename="?([^"]+)"?/i.exec(disposicao);
-        const nomeArquivo = (matchNome && matchNome[1]) || `relatorio-instancia-${idInstancia}-${mes}.pdf`;
+        const nomeArquivo = (matchNome && matchNome[1]) || `relatorio-empresa-${idEmpresa}-${mes}.pdf`;
 
         const urlBlob = URL.createObjectURL(blob);
         const link = document.createElement("a");
@@ -224,8 +211,8 @@ async function baixarRelatorioMensalS3(idInstancia, idEmpresa, botao) {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(urlBlob), 1000);
     } catch (erro) {
-        console.error("Erro ao baixar relatório mensal:", erro);
-        alert(erro.message || "Falha ao baixar o relatório mensal em PDF.");
+        console.error("Erro ao baixar relatório consolidado:", erro);
+        alert(erro.message || "Falha ao baixar o relatório mensal consolidado em PDF.");
     } finally {
         botao.disabled = false;
         botao.innerHTML = textoOriginal;
