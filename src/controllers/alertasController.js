@@ -19,7 +19,7 @@ async function listarPorEmpresa(req, res) {
 
     try {
         var instancias = await alertasModel.listarInstanciasDaEmpresa(idEmpresa);
-        var alertasJson = await alertasS3Service.lerAlertasJson();
+        var alertasJson = await alertasS3Service.lerAlertasJson(idEmpresa);
         var resultado = alertasS3Service.adaptarAlertasEmpresa(alertasJson, instancias, periodo);
         return res.status(200).json(resultado);
     } catch (erro) {
@@ -63,7 +63,90 @@ async function retrospectivaInstancia(req, res) {
     }
 }
 
+async function listarRelatoriosEmpresa(req, res) {
+    var idEmpresa = numeroPositivo(req.params && req.params.idEmpresa);
+    if (!idEmpresa) {
+        return res.status(400).json({ mensagem: "Informe um idEmpresa válido." });
+    }
+
+    try {
+        var resultado = await alertasS3Service.listarRelatoriosEmpresa(idEmpresa);
+        return res.status(200).json(resultado);
+    } catch (erro) {
+        console.error("Erro ao listar relatórios mensais da empresa:", erro.message);
+        return res.status(500).json({ mensagem: "Não foi possível listar os relatórios mensais." });
+    }
+}
+
+async function baixarRelatorioPdfEmpresa(req, res) {
+    var idEmpresa = numeroPositivo(req.params && req.params.idEmpresa);
+    var mesCodigo = String((req.query && req.query.mes) || "").trim();
+
+    if (!idEmpresa) {
+        return res.status(400).json({ mensagem: "Informe um idEmpresa válido." });
+    }
+    if (!alertasS3Service.validarCodigoMes(mesCodigo)) {
+        return res.status(400).json({ mensagem: "Informe o mês no formato YYYY-MM (ex.: 2026-10)." });
+    }
+
+    try {
+        var arquivoPdf = await alertasS3Service.baixarRelatorioPdfEmpresa(idEmpresa, mesCodigo);
+        if (!arquivoPdf || !arquivoPdf.buffer) {
+            return res.status(404).json({
+                mensagem: `Relatório consolidado de ${alertasS3Service.formatarCompetenciaMes(mesCodigo)} ainda não disponível para esta empresa.`
+            });
+        }
+
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${arquivoPdf.nomeArquivo}"`);
+        res.setHeader("Content-Length", String(arquivoPdf.buffer.length));
+        return res.status(200).send(arquivoPdf.buffer);
+    } catch (erro) {
+        console.error("Erro ao baixar PDF mensal consolidado da empresa:", erro.message);
+        return res.status(500).json({ mensagem: "Não foi possível baixar o relatório mensal consolidado em PDF." });
+    }
+}
+
+async function baixarRelatorioPdf(req, res) {
+    var idInstancia = numeroPositivo(req.params && req.params.idInstancia);
+    var idEmpresa = numeroPositivo(req.query && req.query.empresa);
+    var mesCodigo = String((req.query && req.query.mes) || "").trim();
+
+    if (!idInstancia || !idEmpresa) {
+        return res.status(400).json({ mensagem: "Informe idInstancia e empresa válidos." });
+    }
+    if (!alertasS3Service.validarCodigoMes(mesCodigo)) {
+        return res.status(400).json({ mensagem: "Informe o mês no formato YYYY-MM (ex.: 2026-10)." });
+    }
+
+    try {
+        var registros = await alertasModel.buscarInstanciaDaEmpresa(idInstancia, idEmpresa);
+        if (!registros || registros.length === 0) {
+            return res.status(404).json({ mensagem: "Servidor não encontrado para esta empresa." });
+        }
+
+        var instancia = registros[0];
+        var arquivoPdf = await alertasS3Service.baixarRelatorioPdf(idEmpresa, instancia.identificador, mesCodigo);
+        if (!arquivoPdf || !arquivoPdf.buffer) {
+            return res.status(404).json({
+                mensagem: `Relatório de ${alertasS3Service.formatarCompetenciaMes(mesCodigo)} ainda não disponível para este servidor.`
+            });
+        }
+
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${arquivoPdf.nomeArquivo}"`);
+        res.setHeader("Content-Length", String(arquivoPdf.buffer.length));
+        return res.status(200).send(arquivoPdf.buffer);
+    } catch (erro) {
+        console.error("Erro ao baixar PDF mensal:", erro.message);
+        return res.status(500).json({ mensagem: "Não foi possível baixar o relatório mensal em PDF." });
+    }
+}
+
 module.exports = {
     listarPorEmpresa,
-    retrospectivaInstancia
+    retrospectivaInstancia,
+    listarRelatoriosEmpresa,
+    baixarRelatorioPdfEmpresa,
+    baixarRelatorioPdf
 };

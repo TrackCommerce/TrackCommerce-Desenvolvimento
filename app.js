@@ -2,14 +2,6 @@
 //  var ambiente_processo = 'producao';
 var ambiente_processo = 'desenvolvimento';
 
-//var ambiente_processo = 'producao';
-
-// var ambiente_processo = 'desenvolvimento';
-
-//var ambiente_processo = 'desenvolvimento';
-
-
-
 var caminho_env = ambiente_processo === 'producao' ? '.env' : '.env.dev';
 // Acima, temos o uso do operador ternário para definir o caminho do arquivo .env
 // A sintaxe do operador ternário é: condição ? valor_se_verdadeiro : valor_se_falso
@@ -41,6 +33,8 @@ let buscarInstancia = require("./src/routes/lista-instancia")
 var gestorRouter = require("./src/routes/gestor");
 var centralStatusRouter = require("./src/routes/centralStatus");
 var alertasRouter = require("./src/routes/alertas");
+var dashboardDiscoRouter = require("./src/routes/dashboardDisco");
+var dashboardRedeRouter = require("./src/routes/dashboardRede");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -59,6 +53,8 @@ app.use("/gestor", gestorRouter);
 app.use("/gestores", gestorRouter);
 app.use("/central-status", centralStatusRouter);
 app.use("/alertas", alertasRouter);
+app.use("/api/dashboard", dashboardDiscoRouter);
+app.use("/api/dashboard", dashboardRedeRouter);
 
 app.get("/api/dashboard/local", sessaoDashboard.exigir, async (req, res) => {
     try {
@@ -105,13 +101,13 @@ app.get("/api/dashboard/local", sessaoDashboard.exigir, async (req, res) => {
 });
 
 //app.get("/api/dashboard/local", (req, res) => {
-   // const arquivo = path.join(
-        //__dirname,
-        //"dados-locais",
-      //  "dashboard-local.json"
-    //);
+// const arquivo = path.join(
+//__dirname,
+//"dados-locais",
+//  "dashboard-local.json"
+//);
 
-  //  res.sendFile(arquivo);
+//  res.sendFile(arquivo);
 //});
 
 

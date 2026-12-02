@@ -1,5 +1,6 @@
-const LIMITE_MODERADO_DISCO = 70;
-const LIMITE_CRITICO_DISCO = 80;
+let LIMITE_MODERADO_DISCO = 70;
+let LIMITE_CRITICO_DISCO = 80;
+let requisicaoAtual = 0;
 
 let chartUsoDisco = null;
 let chartIoBytes = null;
@@ -295,11 +296,20 @@ function criarGraficoDuasLinhas(instanciaAtual, idCanvas, labels, dados1, cor1, 
 function renderizarParticoes(particoes) {
   const container = document.getElementById('lista-particoes');
   if (!container || !Array.isArray(particoes)) return;
+  if (particoes.length === 0) {
+    container.innerHTML = '<p class="text-muted">Nenhuma partição reportada.</p>';
+    definirTexto('disco-footer-critica', 'Maior ocupação: --');
+    return;
+  }
 
   let maisCheia = { mountpoint: '/', pct: 0 };
 
   container.innerHTML = particoes.slice(0, 3).map((p) => {
-    const pct = Math.round((p.usadoGb / p.totalGb) * 100);
+    const usado = Number(p.usado_gb ?? p.usadoGb) || 0;
+    const total = Number(p.total_gb ?? p.totalGb) || 0;
+    const pct = p.percent != null
+      ? Math.round(p.percent)
+      : (total > 0 ? Math.round((usado / total) * 100) : 0);
     if (pct > maisCheia.pct) maisCheia = { mountpoint: p.mountpoint, pct };
 
     let barClass = 'bar-green';
@@ -318,37 +328,39 @@ function renderizarParticoes(particoes) {
       <div class="partition-item">
         <div class="partition-header">
           <div class="partition-label">
-            <span class="partition-name" title="${p.device}">${p.mountpoint}</span>
-            <span class="partition-size">${p.usadoGb} GB / ${p.totalGb} GB</span>
+            <span class="partition-name" title="${p.device || '-'}">${p.mountpoint || '/'}</span>
+            <span class="partition-size">${Number(usado.toFixed(1))} GB / ${Number(total.toFixed(1))} GB</span>
           </div>
           <span class="partition-percentage ${pctClass}">${pct}%</span>
         </div>
-        <div class="progress-track" role="progressbar" aria-label="Uso da partição ${p.mountpoint}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-track" role="progressbar" aria-label="Uso da partição ${p.mountpoint || '/'}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
           <div class="progress-bar ${barClass}" style="width: ${pct}%;"></div>
         </div>
       </div>
     `;
   }).join('');
 
-  const elCritica = document.getElementById('disco-footer-critica');
-  if (elCritica) {
-    elCritica.textContent = `Maior ocupação: ${maisCheia.mountpoint} (${maisCheia.pct}%)`;
-  }
+  definirTexto('disco-footer-critica', `Maior ocupação: ${maisCheia.mountpoint} (${maisCheia.pct}%)`);
 }
 
 function renderizarProcessosDisco(processos) {
   const tbody = document.getElementById('tabela-processos-disco');
   if (!tbody || !Array.isArray(processos)) return;
+  if (processos.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5">Sem processos de I/O registrados.</td></tr>';
+    return;
+  }
 
   tbody.innerHTML = processos.slice(0, 5).map((proc) => {
-    const total = (proc.leituraMbS + proc.escritaMbS).toFixed(1);
+    const leitura = Number(proc.leitura_mb_s ?? proc.leituraMbS) || 0;
+    const escrita = Number(proc.escrita_mb_s ?? proc.escritaMbS) || 0;
     return `
       <tr>
-        <td class="pid">${proc.pid}</td>
-        <td class="proc-name" title="${proc.nome}">${proc.nome}</td>
-        <td class="num proc-read">${proc.leituraMbS.toFixed(1)} MB/s</td>
-        <td class="num proc-write">${proc.escritaMbS.toFixed(1)} MB/s</td>
-        <td class="num proc-total">${total} MB/s</td>
+        <td class="pid">${proc.pid ?? '-'}</td>
+        <td class="proc-name" title="${proc.nome || ''}">${proc.nome || 'desconhecido'}</td>
+        <td class="num proc-read">${leitura.toFixed(1)} MB/s</td>
+        <td class="num proc-write">${escrita.toFixed(1)} MB/s</td>
+        <td class="num proc-total">${(leitura + escrita).toFixed(1)} MB/s</td>
       </tr>
     `;
   }).join('');
@@ -444,61 +456,112 @@ function definirTexto(id, texto) {
   if (el) el.textContent = texto;
 }
 
-function renderizarDashboardDisco(periodo) {
-  periodoAtual = periodo || periodoAtual;
+const num = (v, fallback = 0) => (v != null && Number.isFinite(Number(v)) ? Number(v) : fallback);
+const arred = (v, casas = 1) => Number(num(v).toFixed(casas));
+const serieOu = (arr, fallback) => (Array.isArray(arr) && arr.length ? arr : [fallback]);
 
-  const servidor = (typeof obterServidorAtual === 'function')
-    ? obterServidorAtual()
-    : (window.DADOS_MOCKADOS ? window.DADOS_MOCKADOS.atencao : null);
-
-  const nomeServidor = servidor ? servidor.nome : 'Servidor de Banco de Dados';
-  const statusServidor = servidor ? servidor.status : 'atencao';
-  const dadosDisco = servidor ? servidor.disco : {
-    usoAtual: '54%',
-    saudeTexto: 'Normal',
-    saudeClasse: 'normal',
-    totalGb: '1500 GB',
-    usadosGb: '810 GB',
-    livresGb: '690 GB',
-    usadosTexto: '810 GB usados • 690 GB livres',
-    evolucao: [42, 45, 48, 51, 54],
+function mockComoApi(periodo) {
+  const servidor = typeof obterServidorAtual === 'function' ? obterServidorAtual() : window.DADOS_MOCKADOS?.atencao;
+  const status = servidor?.status || 'atencao';
+  const d = servidor?.disco || {
+    usoAtual: '54%', totalGb: '1500 GB', usadosGb: '810 GB', evolucao: [42, 45, 48, 51, 54],
     ioBytes: { read: [30, 42, 60, 51, 55], write: [25, 33, 40, 35, 35] },
     ioIops: { read: [40, 52, 65, 58, 70], write: [30, 42, 55, 48, 60] }
   };
-  const extras = EXTRAS_DISCO_POR_STATUS[statusServidor] || EXTRAS_DISCO_POR_STATUS.atencao;
-  const labels = LABELS_POR_PERIODO[periodoAtual] || LABELS_POR_PERIODO['1h'];
+  const ex = EXTRAS_DISCO_POR_STATUS[status] || EXTRAS_DISCO_POR_STATUS.atencao;
+  const totalGb = parseFloat(d.totalGb) || 1500;
+  const usadoGb = parseFloat(d.usadosGb) || 810;
+  const s = {
+    labels: LABELS_POR_PERIODO[periodo] || LABELS_POR_PERIODO['1h'],
+    uso_percent: escalarSerieParaPeriodo(d.evolucao, periodo),
+    leitura_mb_s: escalarSerieParaPeriodo(d.ioBytes.read, periodo),
+    escrita_mb_s: escalarSerieParaPeriodo(d.ioBytes.write, periodo),
+    iops_leitura: escalarSerieParaPeriodo(d.ioIops.read, periodo).map(Math.round),
+    iops_escrita: escalarSerieParaPeriodo(d.ioIops.write, periodo).map(Math.round),
+    latencia_media_ms: escalarSerieParaPeriodo(ex.latencia.media, periodo),
+    latencia_p95_ms: escalarSerieParaPeriodo(ex.latencia.p95, periodo)
+  };
+  const totIops = (s.iops_leitura.at(-1) || 0) + (s.iops_escrita.at(-1) || 0);
+  const totMb = (s.leitura_mb_s.at(-1) || 0) + (s.escrita_mb_s.at(-1) || 0);
 
-  // Cabeçalho e metadados
-  const totalGbTexto = dadosDisco.totalGb || '1500 GB';
+  return {
+    instancia: { nome: servidor?.nome || 'Servidor de Banco de Dados', identificador: servidor?.identificador || '' },
+    limites: { armazenamento: { moderado: 70, critico: 80 } },
+    iowait_pct: ex.iowaitPct,
+    swap: { sin_mb_s: ex.swapIoMbS, sout_mb_s: 0 },
+    series: s,
+    _mockInfo: { evento: ex.ultimoEvento, classe: ex.ultimoEventoClasse, dp60: ex.dp60Texto, pico: ex.proximoPico },
+    disco: {
+      atual: {
+        uso_percent: parseInt(d.usoAtual, 10) || 0, total_gb: totalGb, usado_gb: usadoGb, livre_gb: totalGb - usadoGb,
+        leitura_mb_s: s.leitura_mb_s.at(-1) || 0, escrita_mb_s: s.escrita_mb_s.at(-1) || 0,
+        iops: { leitura: s.iops_leitura.at(-1) || 0, escrita: s.iops_escrita.at(-1) || 0 },
+        latencia_ms: { leitura: ex.latencia.leituraAtual, escrita: ex.latencia.escritaAtual, media: s.latencia_media_ms.at(-1) || 0, p95: s.latencia_p95_ms.at(-1) || 0 },
+        kb_por_op: totIops > 0 ? Math.round((totMb * 1024) / totIops) : 0
+      },
+      particoes: ex.particoes,
+      processos_top5: ex.processos,
+      previsao: { crescimento_gb_dia: ex.crescimentoGbDia, dias_ate_critico: ex.diasAteCritico }
+    }
+  };
+}
+
+function atualizarBadgeTopbar(nome, identificador, status) {
+  const badge = document.getElementById('servidor-monitorado-badge');
+  if (!badge) return;
+  badge.classList.remove('critico', 'atencao', 'estavel');
+  badge.classList.add(status);
+  definirTexto('servidor-monitorado-nome', nome);
+  definirTexto('servidor-monitorado-id', identificador ? `• ${identificador}` : '');
+}
+
+function aplicarDashboardDisco(dados) {
+  const disco = dados.disco || {};
+  const atual = disco.atual || {};
+  const iops = atual.iops || {};
+  const lat = atual.latencia_ms || {};
+  const prev = disco.previsao || {};
+  const s = dados.series || {};
+
+  LIMITE_MODERADO_DISCO = num(dados.limites?.armazenamento?.moderado, 70);
+  LIMITE_CRITICO_DISCO = num(dados.limites?.armazenamento?.critico, 80);
+
+  const nomeServidor = dados.instancia?.nome || 'Servidor';
+  const identificador = dados.instancia?.identificador || '';
+  const usoNum = Math.round(num(atual.uso_percent));
+  const status = usoNum >= LIMITE_CRITICO_DISCO ? 'critico' : (usoNum >= LIMITE_MODERADO_DISCO ? 'atencao' : 'estavel');
+  atualizarBadgeTopbar(nomeServidor, identificador, status);
+
+  const totalGb = Math.round(num(atual.total_gb));
+  const usadoGb = Math.round(num(atual.usado_gb));
+  const livreGb = Math.round(num(atual.livre_gb, Math.max(0, totalGb - usadoGb)));
+  const proximoPico = disco.proximo_pico
+    ? `${disco.proximo_pico.evento} (${disco.proximo_pico.dias_restantes}d)`
+    : (dados._mockInfo?.pico || 'Sem pico próximo');
+  const dp60Texto = dados._mockInfo?.dp60 || (prev.status === 'critico' ? 'tendência crítica' : 'dp60 monitorado');
+
   definirTexto('disco-servidor-eyebrow', `TrackCommerce · ${nomeServidor}`);
-  definirTexto('disco-meta', `· ${totalGbTexto} provisionados · Limites BD: ${LIMITE_MODERADO_DISCO}% atenção / ${LIMITE_CRITICO_DISCO}% crítico`);
-  definirTexto('disco-total-badge', `${totalGbTexto} total`);
-  definirTexto('disco-pico-badge', extras.proximoPico);
-  definirTexto('disco-perf-badge', `Janela: ${periodoAtual} · ${extras.dp60Texto}`);
+  definirTexto('disco-meta', `· ${totalGb} GB provisionados · Limites BD: ${LIMITE_MODERADO_DISCO}% atenção / ${LIMITE_CRITICO_DISCO}% crítico`);
+  definirTexto('disco-total-badge', `${totalGb} GB total`);
+  definirTexto('disco-pico-badge', proximoPico);
+  definirTexto('disco-perf-badge', `Janela: ${periodoAtual} · ${dp60Texto}`);
 
-  // Séries ajustadas ao período selecionado
-  const serieUso = escalarSerieParaPeriodo(dadosDisco.evolucao, periodoAtual);
-  const serieBytesL = escalarSerieParaPeriodo(dadosDisco.ioBytes.read, periodoAtual);
-  const serieBytesG = escalarSerieParaPeriodo(dadosDisco.ioBytes.write, periodoAtual);
-  const serieIopsL = escalarSerieParaPeriodo(dadosDisco.ioIops.read, periodoAtual);
-  const serieIopsG = escalarSerieParaPeriodo(dadosDisco.ioIops.write, periodoAtual);
-  const serieLatMedia = escalarSerieParaPeriodo(extras.latencia.media, periodoAtual);
-  const serieLatP95 = escalarSerieParaPeriodo(extras.latencia.p95, periodoAtual);
+  const labels = serieOu(s.labels, 'Agora');
+  const serieUso = serieOu(s.uso_percent, usoNum);
+  const serieBytesL = serieOu(s.leitura_mb_s, arred(atual.leitura_mb_s));
+  const serieBytesG = serieOu(s.escrita_mb_s, arred(atual.escrita_mb_s));
+  const serieIopsL = serieOu(s.iops_leitura, Math.round(num(iops.leitura)));
+  const serieIopsG = serieOu(s.iops_escrita, Math.round(num(iops.escrita)));
+  const serieLatMedia = serieOu(s.latencia_media_ms, arred(lat.media));
+  const serieLatP95 = serieOu(s.latencia_p95_ms, arred(lat.p95));
 
-  const lastByteRead = serieBytesL.slice(-1)[0];
-  const lastByteWrite = serieBytesG.slice(-1)[0];
-  const lastIopsRead = Math.round(serieIopsL.slice(-1)[0]);
-  const lastIopsWrite = Math.round(serieIopsG.slice(-1)[0]);
-  const lastLatMedia = serieLatMedia.slice(-1)[0];
-  const lastLatP95 = serieLatP95.slice(-1)[0];
+  const lastByteRead = arred(atual.leitura_mb_s ?? serieBytesL.at(-1));
+  const lastByteWrite = arred(atual.escrita_mb_s ?? serieBytesG.at(-1));
+  const lastIopsRead = Math.round(num(iops.leitura ?? serieIopsL.at(-1)));
+  const lastIopsWrite = Math.round(num(iops.escrita ?? serieIopsG.at(-1)));
+  const lastLatMedia = arred(lat.media ?? serieLatMedia.at(-1));
+  const lastLatP95 = arred(lat.p95 ?? serieLatP95.at(-1));
 
-  // Tamanho médio por operação (KB/op) a partir de throughput / IOPS
-  const totalMbS = lastByteRead + lastByteWrite;
-  const totalIops = lastIopsRead + lastIopsWrite;
-  const kbPorOp = totalIops > 0 ? Math.round((totalMbS * 1000) / totalIops) : 0;
-
-  // KPI 1: Estado unificado com limites do Script_BD2.sql (70% / 80%)
-  const usoNum = parseInt(dadosDisco.usoAtual, 10) || 0;
   const elKpiEstado = document.getElementById('kpi-disco-estado');
   const elKpiEstadoSub = document.getElementById('kpi-disco-estado-sub');
   if (elKpiEstado) {
@@ -518,28 +581,24 @@ function renderizarDashboardDisco(periodo) {
     }
   }
 
-  // KPI 2: Capacidade & Previsão
-  definirTexto('kpi-disco-espaco', `${dadosDisco.usadosGb || '810 GB'} de ${totalGbTexto}`);
-  definirTexto('kpi-disco-previsao', `+${extras.crescimentoGbDia} GB/dia · Próx. pico: ${extras.proximoPico}`);
-
-  // KPI 3: Taxa I/O & Bloco Médio
+  definirTexto('kpi-disco-espaco', `${usadoGb} GB de ${totalGb} GB`);
+  definirTexto('kpi-disco-previsao', `+${arred(prev.crescimento_gb_dia)} GB/dia · Próx. pico: ${proximoPico}`);
   definirTexto('kpi-disco-io', `${lastByteRead} MB/s · ${lastByteWrite} MB/s`);
-  definirTexto('kpi-disco-bloco', `~${kbPorOp} KB/op · ${extras.dp60Texto}`);
-
-  // KPI 4: Latência Média / P95
+  definirTexto('kpi-disco-bloco', `~${Math.round(num(atual.kb_por_op))} KB/op · ${dp60Texto}`);
   definirTexto('kpi-disco-latencia', `${lastLatMedia} ms · ${lastLatP95} ms`);
-  definirTexto('kpi-disco-latencia-sub', `L: ${extras.latencia.leituraAtual} ms · G: ${extras.latencia.escritaAtual} ms`);
+  definirTexto('kpi-disco-latencia-sub', `L: ${arred(lat.leitura)} ms · G: ${arred(lat.escrita)} ms`);
 
-  // KPI 5: Pressão IOwait & Swap
+  const iowaitPct = arred(dados.iowait_pct);
+  const swapIoMbS = arred(num(dados.swap?.sin_mb_s) + num(dados.swap?.sout_mb_s));
   const elIoWait = document.getElementById('kpi-disco-iowait');
   const elIoWaitSub = document.getElementById('kpi-disco-iowait-sub');
   if (elIoWait) {
     elIoWait.classList.remove('status-normal', 'status-atencao', 'status-critico');
-    elIoWait.textContent = `IOwait ${extras.iowaitPct}% · ${extras.swapIoMbS.toFixed(1)} MB/s`;
-    if (extras.iowaitPct >= 15 || extras.swapIoMbS >= 5) {
+    elIoWait.textContent = `IOwait ${iowaitPct}% · ${swapIoMbS.toFixed(1)} MB/s`;
+    if (iowaitPct >= 15 || swapIoMbS >= 5) {
       elIoWait.classList.add('status-critico');
       if (elIoWaitSub) elIoWaitSub.textContent = 'CPU aguardando disco + paginação Swap';
-    } else if (extras.iowaitPct >= 7) {
+    } else if (iowaitPct >= 7) {
       elIoWait.classList.add('status-atencao');
       if (elIoWaitSub) elIoWaitSub.textContent = 'Leve fila de I/O na CPU';
     } else {
@@ -548,39 +607,37 @@ function renderizarDashboardDisco(periodo) {
     }
   }
 
-  // Card 1: Destaque, Previsão e Último Evento
-  definirTexto('disco-uso-atual', dadosDisco.usoAtual);
+  definirTexto('disco-uso-atual', `${usoNum}%`);
+  const diasAteCritico = prev.dias_ate_critico != null ? Math.round(num(prev.dias_ate_critico)) : 999;
   const elPrevPill = document.getElementById('disco-previsao-pill');
   if (elPrevPill) {
     elPrevPill.classList.remove('warn', 'crit');
     if (usoNum >= LIMITE_CRITICO_DISCO) {
       elPrevPill.textContent = `Limite ${LIMITE_CRITICO_DISCO}% atingido`;
       elPrevPill.classList.add('crit');
-    } else if (extras.diasAteCritico <= 15) {
-      elPrevPill.textContent = `~${extras.diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`;
-      elPrevPill.classList.add('warn');
     } else {
-      elPrevPill.textContent = `~${extras.diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`;
+      elPrevPill.textContent = `~${diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`;
+      if (diasAteCritico <= 15) elPrevPill.classList.add('warn');
     }
   }
 
-  definirTexto('disco-ultimo-evento', extras.ultimoEvento);
+  const eventoClasse = dados._mockInfo?.classe || (status === 'estavel' ? 'normal' : status);
+  const eventoTexto = dados._mockInfo?.evento || (status === 'critico'
+    ? `Disco em ${usoNum}% (≥ ${LIMITE_CRITICO_DISCO}% · limite crítico).`
+    : (status === 'atencao'
+      ? `Disco em ${usoNum}% (≥ ${LIMITE_MODERADO_DISCO}% · limite de atenção).`
+      : 'Sem ocorrências críticas de disco na janela atual.'));
+  definirTexto('disco-ultimo-evento', eventoTexto);
   const elEventTag = document.getElementById('disco-ultimo-evento-tag');
   if (elEventTag) {
-    elEventTag.className = `event-tag ${extras.ultimoEventoClasse}`;
-    elEventTag.textContent = extras.ultimoEventoClasse === 'critico'
-      ? 'Crítico'
-      : (extras.ultimoEventoClasse === 'atencao' ? 'Atenção' : 'Normal');
+    elEventTag.className = `event-tag ${eventoClasse}`;
+    elEventTag.textContent = eventoClasse === 'critico' ? 'Crítico' : (eventoClasse === 'atencao' ? 'Atenção' : 'Normal');
   }
 
-  // Card 2: Partições & Footer
-  renderizarParticoes(extras.particoes);
-  definirTexto('disco-footer-usados', dadosDisco.usadosTexto);
+  renderizarParticoes(disco.particoes || []);
+  definirTexto('disco-footer-usados', `${usadoGb} GB usados • ${livreGb} GB livres`);
+  renderizarProcessosDisco(disco.processos_top5 || []);
 
-  // Card 3: Top 5 Processos por I/O
-  renderizarProcessosDisco(extras.processos);
-
-  // Subcards I/O
   definirTexto('disco-bytes-read', `${lastByteRead} MB/s`);
   definirTexto('disco-bytes-write', `${lastByteWrite} MB/s`);
   definirTexto('disco-iops-read', `${lastIopsRead} IOPS`);
@@ -588,23 +645,38 @@ function renderizarDashboardDisco(periodo) {
   definirTexto('disco-lat-media', `${lastLatMedia} ms`);
   definirTexto('disco-lat-p95', `${lastLatP95} ms`);
 
-  // Gráficos
   criarGraficoUsoDisco('grafico-uso-disco', labels, serieUso);
-  chartIoBytes = criarGraficoDuasLinhas(
-    chartIoBytes, 'grafico-io-bytes', labels,
-    serieBytesL, '#047857', serieBytesG, '#c2410c',
-    'Leitura', 'Gravação', 'MB/s'
-  );
-  chartIoIops = criarGraficoDuasLinhas(
-    chartIoIops, 'grafico-io-iops', labels,
-    serieIopsL, '#047857', serieIopsG, '#c2410c',
-    'Leitura', 'Gravação', 'IOPS'
-  );
-  chartIoLatency = criarGraficoDuasLinhas(
-    chartIoLatency, 'grafico-io-latency', labels,
-    serieLatMedia, '#0369a1', serieLatP95, '#c2410c',
-    'Média', 'Percentil 95', 'ms'
-  );
+  chartIoBytes = criarGraficoDuasLinhas(chartIoBytes, 'grafico-io-bytes', labels, serieBytesL, '#047857', serieBytesG, '#c2410c', 'Leitura', 'Gravação', 'MB/s');
+  chartIoIops = criarGraficoDuasLinhas(chartIoIops, 'grafico-io-iops', labels, serieIopsL, '#047857', serieIopsG, '#c2410c', 'Leitura', 'Gravação', 'IOPS');
+  chartIoLatency = criarGraficoDuasLinhas(chartIoLatency, 'grafico-io-latency', labels, serieLatMedia, '#0369a1', serieLatP95, '#c2410c', 'Média', 'Percentil 95', 'ms');
+}
+
+async function carregarDashboardDisco(periodo) {
+  periodoAtual = periodo || periodoAtual;
+  const reqId = ++requisicaoAtual;
+  const servidor = typeof obterServidorAtual === 'function' ? obterServidorAtual() : null;
+  const identificador = new URLSearchParams(window.location.search).get('identificador')
+    || servidor?.identificador
+    || sessionStorage.getItem('SERVIDOR_SELECIONADO_IDENTIFICADOR')
+    || '';
+
+  if (identificador) {
+    try {
+      const url = `/api/dashboard/disco?identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}`;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const dados = await resp.json();
+      if (reqId !== requisicaoAtual) return;
+      aplicarDashboardDisco(dados);
+      return;
+    } catch (erro) {
+      console.warn('API de disco indisponível, usando fallback mockado:', erro.message);
+    }
+  }
+
+  if (reqId === requisicaoAtual) {
+    aplicarDashboardDisco(mockComoApi(periodoAtual));
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -612,16 +684,15 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.period-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      renderizarDashboardDisco(btn.dataset.period);
+      carregarDashboardDisco(btn.dataset.period);
     });
   });
 
-  renderizarDashboardDisco('1h');
+  carregarDashboardDisco('1h');
+  setInterval(() => carregarDashboardDisco(periodoAtual), 180000);
   configurarBotaoTelaCheia();
 
   window.addEventListener('resize', () => {
-    if (window.scrollX > 0) {
-      window.scrollTo({ left: 0 });
-    }
+    if (window.scrollX > 0) window.scrollTo({ left: 0 });
   });
 });
