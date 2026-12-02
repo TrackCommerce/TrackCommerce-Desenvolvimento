@@ -1,10 +1,37 @@
 var fs = require("fs/promises");
 var path = require("path");
-var { S3Client, GetObjectCommand } = require("@aws-sdk/client-s3");
+var S3Client = null;
+var GetObjectCommand = null;
+try {
+    var awsS3 = require("@aws-sdk/client-s3");
+    S3Client = awsS3.S3Client;
+    GetObjectCommand = awsS3.GetObjectCommand;
+} catch (_erroSdk) {
+    console.warn("[dashboardDiscoController] @aws-sdk/client-s3 não instalado. Usando fallback local se disponível.");
+}
 var agenteModel = require("../models/agenteModel");
 var dashboardDiscoModel = require("../models/dashboardDiscoModel");
 
-var s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
+var TTL_CACHE_MS = 30 * 1000;
+var cacheLeitura = new Map();
+var clienteS3Cache = null;
+
+function obterClienteS3() {
+    if (!S3Client || !GetObjectCommand) return null;
+    if (clienteS3Cache) return clienteS3Cache;
+    var regiao = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "us-east-1";
+    var config = { region: regiao };
+    if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
+        config.credentials = {
+            accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+            secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+            sessionToken: process.env.AWS_SESSION_TOKEN || undefined
+        };
+    }
+    clienteS3Cache = new S3Client(config);
+    return clienteS3Cache;
+}
+
 var JANELAS_POR_PERIODO = { "1h": 4, "6h": 24, "24h": 96 };
 var SERIES_DISCO = [
     ["uso_percent", "disco_percent"],
@@ -19,15 +46,33 @@ var SERIES_DISCO = [
 var normalizarId = (v) => (typeof v === "string" ? v.trim().toLowerCase().replace(/[-_]/g, "") : "");
 var nomeSeguro = (v) => String(v || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
 
-async function lerJsonGold(chave) {
+async function lerJsonGold(chave, opcoes) {
+    var forcarAtualizacao = Boolean(opcoes && opcoes.forcarAtualizacao);
     var bucket = (process.env.AWS_BUCKET_GOLD || process.env.AWS_BUCKET || "").trim();
-    try {
-        if (bucket) {
-            var resp = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: chave }));
-            return JSON.parse(await resp.Body.transformToString());
+    var chaveCache = `${bucket || "local"}:${chave}`;
+
+    if (!forcarAtualizacao) {
+        var emCache = cacheLeitura.get(chaveCache);
+        if (emCache && emCache.expiraEm > Date.now()) {
+            return emCache.valor;
         }
-        var dirBase = process.env.TRACKCOMMERCE_DIR || path.join(__dirname, "../../track-commerce");
-        return JSON.parse(await fs.readFile(path.join(dirBase, "gold", ...chave.split("/")), "utf8"));
+    }
+
+    try {
+        var valor = null;
+        if (bucket) {
+            var s3 = obterClienteS3();
+            if (!s3) {
+                throw new Error("Cliente S3 indisponível no ambiente.");
+            }
+            var resp = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: chave }));
+            valor = JSON.parse(await resp.Body.transformToString());
+        } else {
+            var dirBase = process.env.TRACKCOMMERCE_DIR || path.join(__dirname, "../../track-commerce");
+            valor = JSON.parse(await fs.readFile(path.join(dirBase, "gold", ...chave.split("/")), "utf8"));
+        }
+        cacheLeitura.set(chaveCache, { valor: valor, expiraEm: Date.now() + TTL_CACHE_MS });
+        return valor;
     } catch (erro) {
         if (erro.code === "ENOENT" || erro.name === "NoSuchKey" || erro.$metadata?.httpStatusCode === 404) return null;
         throw erro;
@@ -52,14 +97,14 @@ function extrairSeries(lista, formatarLabel, ultimoLabel) {
     return out;
 }
 
-async function montarSeries7Dias(prefixoGold, dataRef) {
+async function montarSeries7Dias(prefixoGold, dataRef, opcoes) {
     var base = dataRef ? new Date(`${dataRef}T12:00:00Z`) : new Date();
     var datas = Array.from({ length: 7 }, (_, i) => {
         var d = new Date(base);
         d.setUTCDate(base.getUTCDate() - (6 - i));
         return d.toISOString().slice(0, 10);
     });
-    var docs = await Promise.all(datas.map((d) => lerJsonGold(`${prefixoGold}/historico/${d}.json`).catch(() => null)));
+    var docs = await Promise.all(datas.map((d) => lerJsonGold(`${prefixoGold}/historico/${d}.json`, opcoes).catch(() => null)));
 
     var dias = docs.reduce((acc, doc, i) => {
         var hist = doc?.disco?.historico;
@@ -85,6 +130,7 @@ function mapearLimites(linhas) {
 async function obterDadosDisco(req, res) {
     var idNorm = normalizarId(req.query.identificador);
     var periodo = String(req.query.periodo || "1h").toLowerCase();
+    var forcarAtualizacao = req.query && (req.query.atualizar === "1" || req.query.atualizar === "true");
     if (!idNorm || idNorm.length > 255) return res.status(400).json({ erro: "Informe um identificador de instância válido." });
     if (!["1h", "6h", "24h", "7d"].includes(periodo)) return res.status(400).json({ erro: "Período inválido. Use 1h, 6h, 24h ou 7d." });
 
@@ -94,14 +140,14 @@ async function obterDadosDisco(req, res) {
 
         var prefixoGold = `${nomeSeguro(inst.id_empresa)}/${nomeSeguro(idNorm)}`;
         var [dash, limitesSql] = await Promise.all([
-            lerJsonGold(`${prefixoGold}/dashboard.json`),
+            lerJsonGold(`${prefixoGold}/dashboard.json`, { forcarAtualizacao: forcarAtualizacao }),
             dashboardDiscoModel.buscarLimitesDisco(inst.id_instancia)
         ]);
         if (!dash) return res.status(404).json({ erro: "Métricas Gold ainda não geradas para esta instância." });
 
         var janelas = dash.janelas_15m?.historico_15m || [];
         var series = periodo === "7d"
-            ? await montarSeries7Dias(prefixoGold, dash.maquina?.data_referencia)
+            ? await montarSeries7Dias(prefixoGold, dash.maquina?.data_referencia, { forcarAtualizacao: forcarAtualizacao })
             : extrairSeries(janelas.slice(-JANELAS_POR_PERIODO[periodo]), (ts) => String(ts || "").slice(11, 16), "Agora");
 
         return res.status(200).json({
