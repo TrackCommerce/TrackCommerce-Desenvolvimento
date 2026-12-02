@@ -502,6 +502,13 @@ html:-webkit-full-screen {
 }
 
 /* Prejuízo Financeiro */
+.kpi-topo-acoes-fin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .pill-comparativo {
   font-size: 11px;
   font-weight: 700;

@@ -117,8 +117,6 @@
               </svg>
             </button>
             <div class="menu-rapido-dropdown" id="menuRapidoDropdown" hidden>
-              <button type="button" id="acaoAtualizarMock">Atualizar leitura agora</button>
-              <button type="button" id="acaoAbrirModalReq">Configurar valor por requisição</button>
               <button type="button" id="acaoResetarFiltros">Restaurar filtros padrão</button>
             </div>
           </div>
@@ -199,43 +197,45 @@
         <article class="card-kpi card-financeiro">
           <div class="kpi-topo">
             <h2>PREJUÍZO FINANCEIRO</h2>
-            <span class="pill-comparativo positiva" id="pillComparativo">--</span>
+            <div class="kpi-topo-acoes-fin">
+              <span class="pill-comparativo positiva" id="pillComparativo">--</span>
+              <div class="filtro-fin-wrapper">
+                <button type="button" class="btn-filtro-fin" id="btnFiltroFinanceiro"
+                  title="Filtrar métricas financeiras" aria-label="Abrir filtros de Prejuízo Financeiro"
+                  aria-expanded="false" aria-controls="popoverFiltroFinanceiro">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" aria-hidden="true">
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                    <line x1="10" y1="18" x2="14" y2="18" />
+                  </svg>
+                </button>
+
+                <div class="popover-filtro-fin" id="popoverFiltroFinanceiro" hidden>
+                  <div class="grupo-filtro-fin">
+                    <label for="filtroBaseAnual">1. Referência Comparativa</label>
+                    <select id="filtroBaseAnual">
+                      <option value="media_todos">Média Todos os anos</option>
+                      <option value="ano_anterior">Prejuízo Ano Anterior</option>
+                    </select>
+                  </div>
+                  <div class="grupo-filtro-fin">
+                    <label for="filtroComposicaoFin">2. Composição Financeira</label>
+                    <select id="filtroComposicaoFin">
+                      <option value="total">Prejuízo total</option>
+                      <option value="instancias">Apenas custo das instâncias</option>
+                      <option value="downtime">Apenas perda por downtime</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="financeiro-subcards">
             <div class="subcard-fin">
               <div class="subcard-fin-topo">
                 <span class="subcard-fin-titulo" id="tituloFinReferencia">Média Anual</span>
-                <div class="filtro-fin-wrapper">
-                  <button type="button" class="btn-filtro-fin" id="btnFiltroFinanceiro"
-                    title="Filtrar métricas financeiras" aria-label="Abrir filtros de Prejuízo Financeiro"
-                    aria-expanded="false" aria-controls="popoverFiltroFinanceiro">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                      stroke-linecap="round" aria-hidden="true">
-                      <line x1="4" y1="6" x2="20" y2="6" />
-                      <line x1="7" y1="12" x2="17" y2="12" />
-                      <line x1="10" y1="18" x2="14" y2="18" />
-                    </svg>
-                  </button>
-
-                  <div class="popover-filtro-fin" id="popoverFiltroFinanceiro" hidden>
-                    <div class="grupo-filtro-fin">
-                      <label for="filtroBaseAnual">1. Referência Comparativa</label>
-                      <select id="filtroBaseAnual">
-                        <option value="media_todos">Média Todos os anos</option>
-                        <option value="ano_anterior">Prejuízo Ano Anterior</option>
-                      </select>
-                    </div>
-                    <div class="grupo-filtro-fin">
-                      <label for="filtroComposicaoFin">2. Composição Financeira</label>
-                      <select id="filtroComposicaoFin">
-                        <option value="total">Prejuízo total</option>
-                        <option value="instancias">Apenas custo das instâncias</option>
-                        <option value="downtime">Apenas perda por downtime</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
               </div>
               <strong class="valor-fin" id="valorFinReferencia">--</strong>
               <span class="tag-composicao" id="tagComposicaoEsq">Prejuízo total</span>

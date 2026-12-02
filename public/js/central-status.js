@@ -919,17 +919,6 @@ function configurarEventos() {
     btnMenu.setAttribute('aria-expanded', String(abrir));
   });
 
-  document.getElementById('acaoAtualizarMock').addEventListener('click', async () => {
-    menuDrop.hidden = true;
-    await carregarDadosCentralStatus(true);
-    exibirToast('Leitura atualizada diretamente do Bucket Gold em RAM.');
-  });
-
-  document.getElementById('acaoAbrirModalReq').addEventListener('click', () => {
-    menuDrop.hidden = true;
-    abrirModalRequisicao();
-  });
-
   document.getElementById('acaoResetarFiltros').addEventListener('click', async () => {
     menuDrop.hidden = true;
     ESTADO.filtroData = '6m';
@@ -1242,4 +1231,5 @@ document.addEventListener('DOMContentLoaded', () => {
   configurarBotaoTelaCheia();
   carregarDadosCentralStatus(false);
   inicializarRelatorioMensalCentral();
+  setInterval(() => carregarDadosCentralStatus(true), 180000);
 });
