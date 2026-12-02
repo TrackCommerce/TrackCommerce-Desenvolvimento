@@ -309,10 +309,20 @@ function renderizarProcessosDisco(processos) {
   }).join('');
 }
 
+function redimensionarGraficos() {
+  setTimeout(() => {
+    [chartUsoDisco, chartIoBytes, chartIoIops, chartIoLatency].forEach((grafico) => {
+      if (grafico && typeof grafico.resize === 'function') {
+        grafico.resize();
+      }
+    });
+  }, 60);
+}
+
 function configurarBotaoTelaCheia() {
   const btn = document.getElementById('btn-tela-cheia');
-  const dashboardMain = document.querySelector('main');
-  if (!btn || !dashboardMain) return;
+  const raizTelaCheia = document.documentElement;
+  if (!btn || !raizTelaCheia) return;
 
   function obterElementoFullscreen() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -327,12 +337,11 @@ function configurarBotaoTelaCheia() {
     btn.textContent = ativo ? 'Sair da tela cheia' : 'Tela cheia';
     btn.setAttribute('aria-pressed', String(ativo));
     btn.classList.toggle('is-fullscreen', ativo);
+    redimensionarGraficos();
   }
 
-  btn.addEventListener('click', async () => {
-    const fullscreenAtual = obterElementoFullscreen();
-
-    if (fullscreenAtual) {
+  async function sairTelaCheia() {
+    if (obterElementoFullscreen()) {
       try {
         if (document.exitFullscreen) {
           await document.exitFullscreen();
@@ -342,30 +351,31 @@ function configurarBotaoTelaCheia() {
       } catch (erro) {
         console.warn('Erro ao sair da tela cheia:', erro);
       }
-      document.body.classList.remove('modo-tela-cheia');
-      sincronizarEstado();
-      return;
     }
+    document.body.classList.remove('modo-tela-cheia');
+    sincronizarEstado();
+  }
 
-    if (document.body.classList.contains('modo-tela-cheia')) {
-      document.body.classList.remove('modo-tela-cheia');
-      sincronizarEstado();
-      return;
-    }
-
+  async function entrarTelaCheia() {
+    document.body.classList.add('modo-tela-cheia');
     try {
-      if (dashboardMain.requestFullscreen) {
-        await dashboardMain.requestFullscreen();
-      } else if (dashboardMain.webkitRequestFullscreen) {
-        dashboardMain.webkitRequestFullscreen();
-      } else {
-        document.body.classList.add('modo-tela-cheia');
+      if (raizTelaCheia.requestFullscreen) {
+        await raizTelaCheia.requestFullscreen();
+      } else if (raizTelaCheia.webkitRequestFullscreen) {
+        raizTelaCheia.webkitRequestFullscreen();
       }
     } catch (erro) {
-      document.body.classList.add('modo-tela-cheia');
+      console.warn('Fallback para modo tela cheia sem API nativa:', erro);
     }
-
     sincronizarEstado();
+  }
+
+  btn.addEventListener('click', () => {
+    if (estaEmTelaCheia()) {
+      sairTelaCheia();
+    } else {
+      entrarTelaCheia();
+    }
   });
 
   document.addEventListener('fullscreenchange', () => {
@@ -383,11 +393,16 @@ function configurarBotaoTelaCheia() {
   });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'F11' && estaEmTelaCheia()) {
+      e.preventDefault();
+      sairTelaCheia();
+      return;
+    }
+
     const overlay = document.getElementById('menu-overlay');
     const modalFechado = !overlay || overlay.hidden;
     if (e.key === 'Escape' && document.body.classList.contains('modo-tela-cheia') && modalFechado) {
-      document.body.classList.remove('modo-tela-cheia');
-      sincronizarEstado();
+      sairTelaCheia();
     }
   });
 
