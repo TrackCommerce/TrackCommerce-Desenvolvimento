@@ -343,6 +343,111 @@ async function consultarGlobalpingAoVivo(targetHost, regiao = 'BR') {
     return null;
 }
 
+let graficoConexoes = null;
+let graficoPerda = null;
+let graficoTrafegoMb = null;
+let graficoTrafegoPacotes = null;
+
+function redimensionarGraficos() {
+    setTimeout(() => {
+        [graficoConexoes, graficoPerda, graficoTrafegoMb, graficoTrafegoPacotes].forEach(grafico => {
+            if (grafico && typeof grafico.resize === 'function') {
+                grafico.resize();
+            }
+        });
+    }, 60);
+}
+
+function configurarBotaoTelaCheia() {
+    const btn = document.getElementById('btn-tela-cheia');
+    const raizTelaCheia = document.documentElement;
+    if (!btn || !raizTelaCheia) return;
+
+    function obterElementoFullscreen() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function estaEmTelaCheia() {
+        return Boolean(obterElementoFullscreen()) || document.body.classList.contains('modo-tela-cheia');
+    }
+
+    function sincronizarEstado() {
+        const ativo = estaEmTelaCheia();
+        btn.textContent = ativo ? 'Sair da tela cheia' : 'Tela cheia';
+        btn.setAttribute('aria-pressed', String(ativo));
+        btn.classList.toggle('is-fullscreen', ativo);
+        redimensionarGraficos();
+    }
+
+    async function sairTelaCheia() {
+        if (obterElementoFullscreen()) {
+            try {
+                if (document.exitFullscreen) {
+                    await document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            } catch (erro) {
+                console.warn('Erro ao sair da tela cheia:', erro);
+            }
+        }
+        document.body.classList.remove('modo-tela-cheia');
+        sincronizarEstado();
+    }
+
+    async function entrarTelaCheia() {
+        document.body.classList.add('modo-tela-cheia');
+        try {
+            if (raizTelaCheia.requestFullscreen) {
+                await raizTelaCheia.requestFullscreen();
+            } else if (raizTelaCheia.webkitRequestFullscreen) {
+                raizTelaCheia.webkitRequestFullscreen();
+            }
+        } catch (erro) {
+            console.warn('Fallback para modo tela cheia sem API nativa:', erro);
+        }
+        sincronizarEstado();
+    }
+
+    btn.addEventListener('click', () => {
+        if (estaEmTelaCheia()) {
+            sairTelaCheia();
+        } else {
+            entrarTelaCheia();
+        }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+        if (!obterElementoFullscreen()) {
+            document.body.classList.remove('modo-tela-cheia');
+        }
+        sincronizarEstado();
+    });
+
+    document.addEventListener('webkitfullscreenchange', () => {
+        if (!obterElementoFullscreen()) {
+            document.body.classList.remove('modo-tela-cheia');
+        }
+        sincronizarEstado();
+    });
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'F11' && estaEmTelaCheia()) {
+            e.preventDefault();
+            sairTelaCheia();
+            return;
+        }
+
+        const menuOverlay = document.getElementById('menu-overlay');
+        const modalMenuAberto = Boolean(menuOverlay && !menuOverlay.hidden);
+        if (e.key === 'Escape' && document.body.classList.contains('modo-tela-cheia') && !modalMenuAberto) {
+            sairTelaCheia();
+        }
+    });
+
+    sincronizarEstado();
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     const servidor = (typeof obterServidorAtual === 'function')
         ? obterServidorAtual()
@@ -458,8 +563,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Atualiza pílula do topo e subtítulo externo (Globalping)
     atualizarStatusGlobalping(globalping);
 
-    criarGraficoConexoes([dadosRede.conexoesEst, dadosRede.conexoesTime, dadosRede.conexoesClose]);
-    const graficoPerda = criarGraficoRede("grafico-pacotes-perdidos", dadosRede.perdaPacotesGrafico, {
+    graficoConexoes = criarGraficoConexoes([dadosRede.conexoesEst, dadosRede.conexoesTime, dadosRede.conexoesClose]);
+    graficoPerda = criarGraficoRede("grafico-pacotes-perdidos", dadosRede.perdaPacotesGrafico, {
         cor: "#e54d15",
         label: "Pacotes perdidos (interno)",
         unidade: "pacotes",
@@ -468,18 +573,20 @@ document.addEventListener("DOMContentLoaded", async () => {
         labelExterna: "Pacotes perdidos externos (Globalping)",
         unidadeExterna: "pacotes"
     });
-    criarGraficoRedeDuasLinhas(
+    graficoTrafegoMb = criarGraficoRedeDuasLinhas(
         "grafico-trafego-mb",
         dadosRede.volumeDownloadGrafico,
         dadosRede.volumeUploadGrafico,
         "MB/m"
     );
-    criarGraficoRedeDuasLinhas(
+    graficoTrafegoPacotes = criarGraficoRedeDuasLinhas(
         "grafico-trafego-pacotes",
         dadosRede.pacotesDownloadGrafico,
         dadosRede.pacotesUploadGrafico,
         "mil pacotes/m"
     );
+
+    configurarBotaoTelaCheia();
 
     // Se houver host público configurado, atualiza ao vivo pela api.globalping.io
     if (globalping.targetHost) {
