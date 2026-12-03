@@ -20,11 +20,12 @@ function listar(id) {
 }
 
 function pertenceAoUsuario(id, identificador) {
+    const idCanonico = String(identificador || "").trim().toLowerCase().replace(/[-_]/g, "");
     return database.executar(`
-        SELECT i.id_instancia FROM instancia i
+        SELECT i.id_instancia, i.fk_empresa, i.identificador, i.nome FROM instancia i
         JOIN usuario u ON u.fk_empresa = i.fk_empresa
-        WHERE u.id_usuario = ? AND REPLACE(i.identificador, '_', '-') = ?
-        LIMIT 1`, [id, identificador.replace(/_/g, "-")]);
+        WHERE u.id_usuario = ? AND LOWER(REPLACE(REPLACE(i.identificador, '_', ''), '-', '')) = ?
+        LIMIT 1`, [id, idCanonico]);
 }
 
 function editar(idInstancia, nome, identificador, descricao) {
