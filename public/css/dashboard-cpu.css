@@ -84,36 +84,82 @@ main {
     flex-wrap: wrap;
 }
 
-.demo-selects {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.scenario-label {
+.period-group {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: #6b7486;
-    font-weight: 600;
-}
-
-.scenario-label select,
-.reset-btn {
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 7px 10px;
+    background: #ffffff;
     border: 1px solid #e6e9ef;
     border-radius: 8px;
-    background: #ffffff;
-    color: #1a2233;
-    cursor: pointer;
+    padding: 2px;
+    gap: 2px;
 }
 
-.reset-btn:hover {
+.period-btn {
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.period-btn:hover {
+    color: #1a2233;
+    background: #f1f5f9;
+}
+
+.period-btn.active {
+    background: #e54d15;
+    color: #ffffff;
+}
+
+.refresh-btn {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1a2233;
+    line-height: 1;
+    min-width: 38px;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cpu-error-banner {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.cpu-error-banner[hidden],
+.chart-empty[hidden] {
+    display: none;
+}
+
+.chart-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 110px;
+    font-size: 12px;
+    color: #6b7486;
     background: #f8fafc;
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+}
+
+.chart-box canvas[hidden] {
+    display: none !important;
 }
 
 button:focus-visible,
@@ -187,6 +233,10 @@ select:focus-visible {
 
 .high-data #server-status {
     color: #b45309;
+}
+
+.crit-data #server-status {
+    color: #dc2626;
 }
 
 .stale-data #server-status,
