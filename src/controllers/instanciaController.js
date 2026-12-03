@@ -1,7 +1,8 @@
 var instanciaModel = require("../models/instanciaModel");
 
 function listar(req, res) {
-    let id = req.params.id;
+    let id = req.idUsuarioAutenticado;
+    if (String(id) !== req.params.id) return res.status(403).json({ erro: "Acesso negado" });
 
     console.log(id, "No controller")
 
@@ -11,7 +12,7 @@ function listar(req, res) {
         } else {
             res.status(204).json("Nenhum resultado encontrado")
         }
-    })
+    }).catch(() => res.status(500).json({ erro: "Erro ao carregar instâncias" }))
 }
 
 function editar(req, res) {

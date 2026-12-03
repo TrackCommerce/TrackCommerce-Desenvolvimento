@@ -75,70 +75,29 @@
                         Monitore a saúde, configurações e distribuição de carga nos servidores ativos.
                     </p>
                 </div>
-                <!-- <button class="btn-sino" onclick="abrirModalNotificacoes()">
-                    <img src="./assets/imgs/bell.svg" alt="Notificações">
-                </button> -->
-            </div>
-
-
-            <div class="card">
-                <button class="btn-editar" onclick="abrirModal()"><img src="./assets/imgs/edit.svg"
-                        alt="Editar"></button>
-                <div class="icone vermelho"><img src="./assets/imgs/gateway.png" alt=""></div>
-                <div class="texto">
-                    <div class="titulo-status">
-                        <h3>Gateway de API</h3>
-                        <span class="status vermelho-texto">CRÍTICO</span>
+                <div class="relatorio-empresa-topo" id="boxRelatorioEmpresaTopo">
+                    <div class="relatorio-mensal-controles">
+                        <select class="select-mes-relatorio" id="selectMesRelatorioEmpresa"
+                            aria-label="Selecionar mês do relatório consolidado" hidden
+                            onchange="atualizarMesRelatorioEmpresa(this)"></select>
+                        <button type="button" class="btn-relatorio-pdf btn-relatorio-indisponivel"
+                            id="btnRelatorioEmpresaTopo" disabled
+                            title="Baixar retrospectiva mensal consolidada de todas as instâncias da empresa (PDF)"
+                            onclick="baixarRelatorioEmpresaS3(this)">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="8" y1="13" x2="16" y2="13" />
+                                <line x1="8" y1="17" x2="16" y2="17" />
+                            </svg>
+                            <span>Relatório Geral — Todas as Instâncias (PDF)</span>
+                        </button>
                     </div>
-                    <p>
-                        Distribui regras de roteamento para microsserviços
-                        principais. Camada de cache operando normalmente.
-                    </p>
+                    <span class="relatorio-mensal-subtitulo" id="subtituloRelatorioEmpresa">Verificando relatórios mensais...</span>
                 </div>
-                <a href="javascript:void(0)" onclick="selecionarServidor('critico', 'Gateway de API')">
-                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                </a>
             </div>
 
-            <div class="card">
-                <button class="btn-editar" onclick="abrirModal()"><img src="./assets/imgs/edit.svg"
-                        alt="Editar"></button>
-                <div class="icone amarelo"><img src="./assets/imgs/banco-de-dados.png" alt=""></div>
-                <div class="texto">
-                    <div class="titulo-status">
-                        <h3>Servidor de Banco de Dados</h3>
-                        <span class="status amarelo-texto">ATENÇÃO</span>
-                    </div>
-                    <p>
-                        Cluster principal do banco de dados com logs mestres
-                        e credenciais de clientes. Processos de reindexação
-                        podem apresentar lentidão.
-                    </p>
-                </div>
-                <a href="javascript:void(0)" onclick="selecionarServidor('atencao', 'Servidor de Banco de Dados')">
-                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                </a>
-            </div>
-
-            <div class="card">
-                <button class="btn-editar" onclick="abrirModal()"><img src="./assets/imgs/edit.svg"
-                        alt="Editar"></button>
-                <div class="icone verde"><img src="./assets/imgs/carrinho.png" alt=""></div>
-                <div class="texto">
-                    <div class="titulo-status">
-                        <h3>Servidor de Checkout</h3>
-                        <span class="status verde-texto">SAUDÁVEL</span>
-                    </div>
-                    <p>
-                        Processa pagamentos do carrinho do usuário,
-                        gerenciando gateways de pedidos e verificação
-                        de pagamento em tempo real.
-                    </p>
-                </div>
-                <a href="javascript:void(0)" onclick="selecionarServidor('estavel', 'Servidor de Checkout')">
-                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                </a>
-            </div>
 
             <div id="instancia"></div>
         </main>
@@ -328,12 +287,13 @@
             }
         }
     </script>
-    <!-- Geração client-side de PDF (jsPDF) desativada: os PDFs mensais agora são gerados via Java (Cron) no S3 Gold -->
-    <!-- <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script> -->
-    <!-- <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script> -->
+    <!-- O relatório individual é gerado no navegador; o consolidado é baixado do S3. -->
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
     <script src="./js/sidebar.js"></script>
     <script src="./js/dados-mockados.js"></script>
-    <!-- <script src="./js/relatorio-pdf.js"></script> -->
+    <script src="./js/dashboard-geral-json.js"></script>
+    <script src="./js/relatorio-pdf.js"></script>
     <script src="./js/selecionar-servidor.js"></script>
 </body>
 

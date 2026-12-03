@@ -1,240 +1,550 @@
-function criarGraficoLinha(idCanvas, dados, cor = '#0284c7') {
+const API_BASE = window.TRACKCOMMERCE_API || 'http://localhost:3333';
+const INTERVALO_ATUALIZACAO_MS = 30000; // 30 segundos
+
+let graficoRamInstance = null;
+let graficoPaginacaoInstance = null;
+let dadosDashboardAtual = null;
+let abaProcessosAtiva = 'maior_uso'; // 'maior_uso' | 'maior_crescimento'
+
+// ==========================================================================================
+// FORMATAÇÃO E HELPERS
+// ==========================================================================================
+
+function formatarNumeroBR(valor, casas = 1) {
+  if (valor === null || valor === undefined || Number.isNaN(Number(valor))) return '--';
+  return Number(valor).toLocaleString('pt-BR', {
+    minimumFractionDigits: casas,
+    maximumFractionDigits: casas,
+  });
+}
+
+function formatarMinutos(minutos) {
+  if (minutos === null || minutos === undefined) return 'Estável';
+  if (minutos <= 0) return 'Limite atingido';
+  const h = Math.floor(minutos / 60);
+  const m = Math.round(minutos % 60);
+  if (h === 0) return `≈ ${m}min`;
+  if (m === 0) return `≈ ${h}h`;
+  return `≈ ${h}h ${String(m).padStart(2, '0')}min`;
+}
+
+function formatarHoraLabel(timestampStr, marcarOntem = false) {
+  if (!timestampStr) return '';
+  const partes = String(timestampStr).split(' ');
+  const horaMin = (partes[1] || partes[0]).slice(0, 5);
+  return marcarOntem ? `ontem ${horaMin}` : horaMin;
+}
+
+function definirTexto(seletor, texto) {
+  const el = document.querySelector(seletor);
+  if (el) el.textContent = texto;
+}
+
+// ==========================================================================================
+// GRÁFICO 1: USO DE RAM (%) COM PROJEÇÃO E LIMITES
+// ==========================================================================================
+
+function criarGraficoProjecao(idCanvas, historico15m, previsao, ramAtualPct) {
   const ctx = document.getElementById(idCanvas);
   if (!ctx) return;
-  return new Chart(ctx, {
+
+  if (graficoRamInstance) {
+    graficoRamInstance.destroy();
+  }
+
+  const pontosValidos = (historico15m || []).filter(
+    (p) => p && p.ram_percent !== null && p.ram_percent !== undefined
+  );
+
+  const valoresHistoricos = pontosValidos.map((p) => Number(p.ram_percent));
+  if (valoresHistoricos.length === 0 && ramAtualPct !== null && ramAtualPct !== undefined) {
+    valoresHistoricos.push(Number(ramAtualPct));
+  }
+
+  const labelsHistoricas = pontosValidos.map((p, idx) =>
+    formatarHoraLabel(p.timestamp, idx === 0 && pontosValidos.length >= 48)
+  );
+  if (labelsHistoricas.length === 0) {
+    labelsHistoricas.push('Agora');
+  }
+
+  // Define horizonte de projeção (máximo 4h para não distorcer a escala visual)
+  const minsCritico = previsao?.minutos_ate_critico;
+  const temProjecaoAlta =
+    previsao &&
+    previsao.status !== 'estavel' &&
+    minsCritico !== null &&
+    minsCritico > 0 &&
+    minsCritico <= 240;
+
+  const labelProjecao = temProjecaoAlta
+    ? `+${formatarMinutos(minsCritico).replace('≈ ', '').replace(' ', '')}`
+    : '+1h';
+
+  const valorProjetado = temProjecaoAlta
+    ? Number(previsao.projecao_percent ?? 85)
+    : Number(
+        Math.min(
+          100,
+          Math.max(
+            0,
+            (valoresHistoricos[valoresHistoricos.length - 1] ?? 0) +
+              Number(previsao?.taxa_pct_por_hora ?? 0)
+          )
+        ).toFixed(1)
+      );
+
+  const labels = [...labelsHistoricas, labelProjecao];
+  const totalPontos = labels.length;
+
+  const serieHistorico = [...valoresHistoricos, null];
+  const ultimoValorReal = valoresHistoricos[valoresHistoricos.length - 1] ?? null;
+
+  const serieProjecao = Array(totalPontos).fill(null);
+  if (totalPontos >= 2 && ultimoValorReal !== null) {
+    serieProjecao[totalPontos - 2] = ultimoValorReal;
+    serieProjecao[totalPontos - 1] = valorProjetado;
+  }
+
+  const raiosHistorico = Array(totalPontos).fill(0);
+  if (totalPontos >= 2) raiosHistorico[totalPontos - 2] = 4;
+
+  const raiosProjecao = Array(totalPontos).fill(0);
+  if (totalPontos >= 1) raiosProjecao[totalPontos - 1] = 4;
+
+  const menorValor = Math.min(...valoresHistoricos, valorProjetado, 40);
+  const eixoYMin = Math.max(0, Math.floor(menorValor / 10) * 10);
+
+  graficoRamInstance = new Chart(ctx, {
     type: 'line',
     data: {
-      labels: ['12:00', '12:15', '12:30', '12:45', 'Agora'],
-      datasets: [{
-        label: 'Uso de RAM',
-        data: dados,
-        borderColor: cor,
-        backgroundColor: cor,
-        borderWidth: 2,
-        fill: false,
-        tension: 0,
-        pointRadius: 0,
-        pointHoverRadius: 4,
-        pointHoverBackgroundColor: cor
-      }]
+      labels,
+      datasets: [
+        {
+          label: 'Uso de RAM',
+          data: serieHistorico,
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37, 99, 235, 0.08)',
+          borderWidth: 2,
+          fill: true,
+          tension: 0.35,
+          pointRadius: raiosHistorico,
+          pointBackgroundColor: '#2563eb',
+        },
+        {
+          label: 'Projeção',
+          data: serieProjecao,
+          borderColor: '#7c3aed',
+          borderWidth: 2,
+          borderDash: [5, 5],
+          fill: false,
+          tension: 0.35,
+          pointRadius: raiosProjecao,
+          pointBackgroundColor: '#ffffff',
+          pointBorderColor: '#7c3aed',
+          pointBorderWidth: 2,
+        },
+        {
+          label: 'Limite de atenção (70%)',
+          data: Array(totalPontos).fill(70),
+          borderColor: '#f59e0b',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          fill: false,
+          pointRadius: 0,
+          pointHoverRadius: 0,
+        },
+        {
+          label: 'Limite crítico (85%)',
+          data: Array(totalPontos).fill(85),
+          borderColor: '#ef4444',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          fill: false,
+          pointRadius: 0,
+          pointHoverRadius: 0,
+        },
+      ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 400 },
-      interaction: {
-        mode: 'index',
-        intersect: false
-      },
-      layout: { padding: { top: 4, right: 6, bottom: 0, left: 0 } },
-      plugins: { 
-        legend: { display: false },
+      plugins: {
+        legend: {
+          display: true,
+          position: 'bottom',
+          align: 'start',
+          labels: {
+            usePointStyle: true,
+            pointStyle: 'line',
+            boxWidth: 18,
+            padding: 16,
+            color: '#64748b',
+            font: { size: 11, family: "'Outfit', sans-serif" },
+          },
+        },
         tooltip: {
-          displayColors: false,
           callbacks: {
-            label: function(context) {
-              return ` Uso: ${context.parsed.y}%`;
-            }
-          }
-        }
+            label: (context) => ` ${context.dataset.label}: ${formatarNumeroBR(context.parsed.y, 1)}%`,
+          },
+        },
       },
       scales: {
         x: {
-          ticks: { display: false },
           grid: { display: false },
-          border: { color: '#e6e9ef', width: 1.5 }
-        },
-        y: { 
-          display: true, 
-          min: 0, 
-          max: 100,
-          ticks: { 
-            stepSize: 25,
-            color: '#8c97b0', 
-            font: { size: 9, family: "'Outfit', sans-serif", weight: '500' },
-            padding: 4,
-            callback: (v) => v + '%'
+          ticks: {
+            color: '#64748b',
+            maxTicksLimit: 8,
+            font: { size: 10, family: "'Outfit', sans-serif" },
           },
-          grid: { color: '#e6e9ef', drawTicks: false },
-          border: { display: false }
-        }
-      }
-    }
+          border: { color: '#e2e8f0' },
+        },
+        y: {
+          min: eixoYMin,
+          max: 100,
+          ticks: {
+            stepSize: 20,
+            color: '#64748b',
+            font: { size: 10, family: "'Outfit', sans-serif" },
+            callback: (v) => v + '%',
+          },
+          grid: { color: '#f1f5f9' },
+          border: { display: false },
+        },
+      },
+    },
   });
 }
 
-function criarGraficoBuffers(idCanvas) {
+// ==========================================================================================
+// GRÁFICO 2: TAXA DE PAGINAÇÃO (SWAP-IN / SWAP-OUT)
+// ==========================================================================================
+
+function criarGraficoPaginacao(idCanvas, historico15m) {
   const ctx = document.getElementById(idCanvas);
   if (!ctx) return;
-  return new Chart(ctx, {
+
+  if (graficoPaginacaoInstance) {
+    graficoPaginacaoInstance.destroy();
+  }
+
+  const pontos = historico15m || [];
+  const labels = pontos.map((p, idx) =>
+    formatarHoraLabel(p.timestamp, idx === 0 && pontos.length >= 48)
+  );
+  const serieSin = pontos.map((p) => Number(p.swap_sin_mb_s ?? 0));
+  const serieSout = pontos.map((p) => Number(p.swap_sout_mb_s ?? 0));
+
+  const picoSwap = Math.max(...serieSin, ...serieSout, 0);
+  const eixoYMax = Math.max(8, Math.ceil((picoSwap * 1.2) / 2) * 2);
+
+  graficoPaginacaoInstance = new Chart(ctx, {
     type: 'line',
     data: {
-      labels: ['12:00', '12:15', '12:30', '12:45', 'Agora'],
+      labels,
       datasets: [
         {
-          label: 'USED',
-          data: [2, 2.1, 4.5, 4.2, 4.1],
-          borderColor: '#0284c7', // used
-          backgroundColor: '#0284c7',
+          label: 'Swap-in',
+          data: serieSin,
+          borderColor: '#2563eb',
           borderWidth: 2,
-          tension: 0,
+          tension: 0.2,
           pointRadius: 0,
           pointHoverRadius: 4,
-          pointHoverBackgroundColor: '#0284c7'
         },
         {
-          label: 'BUFFER & CACHE',
-          data: [4, 4.2, 6.5, 7.0, 7.5],
-          borderColor: '#f59e0b', // buffer & cache
-          backgroundColor: '#f59e0b',
+          label: 'Swap-out',
+          data: serieSout,
+          borderColor: '#ea580c',
           borderWidth: 2,
-          tension: 0,
+          tension: 0.2,
           pointRadius: 0,
           pointHoverRadius: 4,
-          pointHoverBackgroundColor: '#f59e0b'
-        }
-      ]
+        },
+      ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { 
-        legend: { display: false },
+      plugins: {
+        legend: {
+          display: true,
+          position: 'bottom',
+          align: 'start',
+          labels: {
+            usePointStyle: true,
+            pointStyle: 'line',
+            boxWidth: 16,
+            padding: 12,
+            color: '#64748b',
+            font: { size: 11, family: "'Outfit', sans-serif" },
+          },
+        },
         tooltip: {
-          displayColors: true,
-          boxWidth: 6,
-          boxHeight: 6,
-          usePointStyle: true,
+          mode: 'index',
+          intersect: false,
           callbacks: {
-            label: function(context) {
-              return ` ${context.dataset.label}: ${context.parsed.y} GB`;
-            }
-          }
-        }
+            label: (context) =>
+              ` ${context.dataset.label}: ${formatarNumeroBR(context.parsed.y, 2)} MB/s`,
+          },
+        },
       },
       scales: {
-        x: { 
-            grid: { color: '#e6e9ef', drawTicks: false },
-            ticks: { color: '#8c97b0', font: { size: 10, family: "'Outfit', sans-serif" } },
-            border: { color: '#e6e9ef', width: 1.5 }
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: '#64748b',
+            maxTicksLimit: 5,
+            font: { size: 10, family: "'Outfit', sans-serif" },
+          },
+          border: { color: '#e2e8f0' },
         },
         y: {
+          min: 0,
+          max: eixoYMax,
+          title: {
             display: true,
-            position: 'left',
-            ticks: { color: '#8c97b0', font: { size: 10, family: "'Outfit', sans-serif" } },
-            grid: { color: '#e6e9ef', drawTicks: false },
-            border: { display: false },
-            min: 0
-        }
-      }
-    }
+            text: 'MB/s',
+            color: '#64748b',
+            font: { size: 11, weight: '600', family: "'Outfit', sans-serif" },
+          },
+          ticks: {
+            stepSize: Math.max(2, Math.round(eixoYMax / 4)),
+            color: '#64748b',
+            font: { size: 10, family: "'Outfit', sans-serif" },
+          },
+          grid: { color: '#f1f5f9' },
+          border: { display: false },
+        },
+      },
+    },
   });
 }
 
-function criarGraficoDoughnut(idCanvas, data, colors, labels = ['Item 1', 'Item 2']) {
-    const ctx = document.getElementById(idCanvas);
-    if (!ctx) return;
-    return new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-            labels: labels,
-            datasets: [{
-                data: data,
-                backgroundColor: colors,
-                borderWidth: 0,
-                cutout: '62%'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false },
-                tooltip: { 
-                    enabled: true,
-                    callbacks: {
-                        label: function(context) {
-                            return ` ${context.label}: ${context.parsed}%`;
-                        }
-                    }
-                }
-            }
-        }
-    });
-}
+// ==========================================================================================
+// ATUALIZAÇÃO DOS KPIS, BANNER, PÍLULAS DE SWAP E TABELA DE PROCESSOS
+// ==========================================================================================
 
-document.addEventListener('DOMContentLoaded', () => {
-  const servidor = (typeof obterServidorAtual === 'function')
-    ? obterServidorAtual()
-    : (window.DADOS_MOCKADOS ? window.DADOS_MOCKADOS.atencao : null);
+function atualizarKPIsEBanner(dados) {
+  const ram = dados?.ram || {};
+  const ramAtual = ram.atual || {};
+  const previsao = ram.previsao || {};
+  const alertas24h = ram.alertas_24h || {};
+  const swapAtual = dados?.swap?.atual || {};
+  const pico = ram.proximo_pico;
 
-  const dadosRam = servidor ? servidor.ram : {
-    usoAtual: "80%",
-    totalGb: "16.0 GB",
-    usadaGb: "12.8 GB",
-    livreGb: "3.2 GB",
-    usadaPorc: "80%",
-    livrePorc: "20%",
-    evolucao: [30, 45, 50, 70, 80],
-    swapUsandoTexto: "2.0 GB (25%)",
-    swapLivreTexto: "6.0 GB (75%)",
-    swapDados: [25, 75],
-    modoDados: [25, 15, 5, 10, 45],
-    modoLegenda: { cached: "25%", buffers: "15%", shared: "5%", slab: "10%", available: "45%" }
-  };
-
-  // Atualiza barras de uso total
-  const elBarUsed = document.getElementById('ram-bar-used');
-  const elBarFree = document.getElementById('ram-bar-free');
-  if (elBarUsed) elBarUsed.style.width = dadosRam.usadaPorc;
-  if (elBarFree) elBarFree.style.width = dadosRam.livrePorc;
-
-  // Atualiza legendas
-  const elTotal = document.getElementById('ram-total-instalado');
-  const elUsada = document.getElementById('ram-memoria-usada');
-  const elLivre = document.getElementById('ram-memoria-livre');
-  if (elTotal) elTotal.textContent = dadosRam.totalGb;
-  if (elUsada) elUsada.textContent = dadosRam.usadaGb;
-  if (elLivre) elLivre.textContent = dadosRam.livreGb;
-
-  // Atualiza valor destaque
-  const elUsoAtual = document.getElementById('ram-uso-atual');
-  if (elUsoAtual) elUsoAtual.textContent = dadosRam.usoAtual;
-
-  // Atualiza tabela top 5 processos RAM
-  const elTbody = document.getElementById('tabela-processos-ram');
-  if (elTbody && dadosRam.processos) {
-    elTbody.innerHTML = dadosRam.processos.map(p => `
-      <tr>
-        <td class="pid">${p.pid}</td>
-        <td>${p.nome}</td>
-        <td class="num">${p.cpu}</td>
-        <td class="num">${p.ram}</td>
-      </tr>
-    `).join('');
+  // Cabeçalho: última atualização
+  if (dados?.maquina?.ultimo_registro) {
+    const hora = formatarHoraLabel(dados.maquina.ultimo_registro);
+    definirTexto('#ultima-atualizacao', `Última atualização: ${hora}`);
   }
 
-  // Atualiza swap
-  const elSwapUsando = document.getElementById('ram-swap-usando');
-  const elSwapLivre = document.getElementById('ram-swap-livre');
-  if (elSwapUsando) elSwapUsando.textContent = dadosRam.swapUsandoTexto;
-  if (elSwapLivre) elSwapLivre.textContent = dadosRam.swapLivreTexto;
+  // KPI 1: Tempo estimado até o limite
+  const kpiTempo = document.querySelector('.kpi-highlight');
+  if (kpiTempo) {
+    kpiTempo.classList.remove('kpi-safe', 'kpi-warning-state', 'kpi-critical-state');
+    if (previsao.status === 'critico') {
+      kpiTempo.classList.add('kpi-critical-state');
+    } else if (previsao.status === 'atencao') {
+      kpiTempo.classList.add('kpi-warning-state');
+    } else {
+      kpiTempo.classList.add('kpi-safe');
+    }
+  }
+  definirTexto('#kpi-tempo-valor', formatarMinutos(previsao.minutos_ate_critico));
+  definirTexto(
+    '#kpi-tempo-sub',
+    previsao.minutos_ate_critico !== null && previsao.minutos_ate_critico > 0
+      ? 'até atingir 85% (crítico)'
+      : previsao.status === 'critico'
+      ? 'acima do limite crítico (85%)'
+      : 'sem tendência de saturação'
+  );
 
-  // Atualiza modo legenda
-  if (dadosRam.modoLegenda) {
-    const modoItems = document.querySelectorAll('.modo-legend .val-bold');
-    if (modoItems.length >= 5) {
-      modoItems[0].textContent = dadosRam.modoLegenda.cached;
-      modoItems[1].textContent = dadosRam.modoLegenda.buffers;
-      modoItems[2].textContent = dadosRam.modoLegenda.shared;
-      modoItems[3].textContent = dadosRam.modoLegenda.slab;
-      modoItems[4].textContent = dadosRam.modoLegenda.available;
+  // KPI 2: Uso atual de RAM
+  const usoPct = Number(ramAtual.uso_percent ?? 0);
+  definirTexto('#kpi-ram-valor', `${formatarNumeroBR(usoPct, 0)}%`);
+  const badgeRam = document.querySelector('#kpi-ram-badge');
+  if (badgeRam) {
+    badgeRam.className = 'badge';
+    if (usoPct >= 85) {
+      badgeRam.textContent = 'CRÍTICO';
+      badgeRam.classList.add('badge-critical');
+    } else if (usoPct >= 70) {
+      badgeRam.textContent = 'ATENÇÃO';
+      badgeRam.classList.add('badge-warning');
+    } else {
+      badgeRam.textContent = 'NORMAL';
+      badgeRam.classList.add('badge-normal');
     }
   }
 
-  const corLinha = dadosRam.usoAtual === "89%" ? '#dc2626' : '#0284c7';
-  criarGraficoLinha('grafico-porcentagem', dadosRam.evolucao, corLinha);
-  criarGraficoDoughnut('grafico-swap', dadosRam.swapDados, ['#e54d15', '#0284c7'], ['Usando', 'Livre']);
-  criarGraficoDoughnut('grafico-modo', dadosRam.modoDados, ['#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#0284c7'], ['Cached', 'Buffers', 'Shared', 'Slab', 'Available']);
-  criarGraficoBuffers('grafico-buffers');
+  // KPI 3: Memória disponível
+  definirTexto('#kpi-mem-disponivel', `${formatarNumeroBR(ramAtual.disponivel_gb, 1)} GB`);
+  definirTexto(
+    '#kpi-mem-sub',
+    `${formatarNumeroBR(ramAtual.usada_gb, 1)} GB usados de ${formatarNumeroBR(ramAtual.total_gb, 1)} GB`
+  );
+
+  // KPI 4: Swap usado
+  definirTexto('#kpi-swap-valor', `${formatarNumeroBR(swapAtual.uso_percent, 0)}%`);
+  definirTexto(
+    '#kpi-swap-sub',
+    `${formatarNumeroBR(swapAtual.usada_gb, 1)} GB de ${formatarNumeroBR(swapAtual.total_gb, 1)} GB`
+  );
+
+  // KPI 5: Alertas de RAM (24h)
+  definirTexto('#kpi-alertas-valor', String(alertas24h.total ?? 0));
+  definirTexto(
+    '#kpi-alertas-sub',
+    `${alertas24h.atencao ?? 0} de atenção · ${alertas24h.critico ?? 0} crítico`
+  );
+
+  // Banner de Próximo Pico
+  const banner = document.querySelector('.alert-banner');
+  if (banner) {
+    if (pico && pico.evento) {
+      banner.style.display = '';
+      const diasTxt =
+        pico.dias_restantes === 0
+          ? 'hoje'
+          : pico.dias_restantes === 1
+          ? 'amanhã'
+          : `em ${pico.dias_restantes} dias`;
+      banner.innerHTML = `<strong>ALERTA DE ALTA DEMANDA:</strong> Próximo pico esperado: <span class="highlight-peak">${pico.evento}, ${pico.data_formatada}</span> - ${diasTxt}`;
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+
+  // Pílulas abaixo do gráfico de Swap
+  definirTexto('#pill-swap-out', `Swap-out agora: ${formatarNumeroBR(swapAtual.sout_mb_s ?? 0, 1)} MB/s`);
+  definirTexto('#pill-swap-in', `Swap-in agora: ${formatarNumeroBR(swapAtual.sin_mb_s ?? 0, 1)} MB/s`);
+
+  const hist15m = dados?.janelas_15m?.historico_15m || [];
+  let janelasAltas = 0;
+  for (let i = hist15m.length - 1; i >= 0; i--) {
+    if (Number(hist15m[i]?.swap_sout_mb_s ?? 0) >= 1.0) {
+      janelasAltas++;
+    } else {
+      break;
+    }
+  }
+  const pillSustentado = document.querySelector('#pill-swap-sustentado');
+  if (pillSustentado) {
+    if (janelasAltas >= 2) {
+      pillSustentado.style.display = '';
+      pillSustentado.textContent = `Alto sustentado há ${formatarMinutos(janelasAltas * 15)}`;
+    } else {
+      pillSustentado.style.display = 'none';
+    }
+  }
+}
+
+function renderizarTabelaProcessos() {
+  const tbody = document.querySelector('#tbody-processos') || document.querySelector('table tbody');
+  if (!tbody) return;
+
+  const lista = dadosDashboardAtual?.ram?.processos?.[abaProcessosAtiva] || [];
+
+  if (lista.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="5" style="text-align: center; color: #64748b; padding: 16px;">
+          Nenhum processo ativo capturado no ciclo recente.
+        </td>
+      </tr>`;
+    return;
+  }
+
+  tbody.innerHTML = lista
+    .map((proc) => {
+      const tend = Number(proc.tendencia_mb_h ?? 0);
+      let tendHtml = '<span class="trend-stable">→ estável</span>';
+
+      if (tend >= 50) {
+        tendHtml = `<span class="trend-critical">↑ +${formatarNumeroBR(tend, 0)} MB/h</span>`;
+      } else if (tend > 5) {
+        tendHtml = `<span class="trend-warning">↗ +${formatarNumeroBR(tend, 0)} MB/h</span>`;
+      } else if (tend < -5) {
+        tendHtml = `<span class="trend-down">↘ ${formatarNumeroBR(tend, 0)} MB/h</span>`;
+      }
+
+      return `
+        <tr>
+          <td>${proc.pid ?? '--'}</td>
+          <td><strong>${proc.processo ?? 'desconhecido'}</strong></td>
+          <td>${formatarNumeroBR(proc.ram_mb, 0)} MB</td>
+          <td>${formatarNumeroBR(proc.ram_percent, 1)}%</td>
+          <td>${tendHtml}</td>
+        </tr>`;
+    })
+    .join('');
+}
+
+// ==========================================================================================
+// BUSCA NA API NODE.JS E INICIALIZAÇÃO
+// ==========================================================================================
+
+function obterIdentificadorSelecionado() {
+  const selectMaquina = document.querySelector('#select-maquina');
+  if (selectMaquina && selectMaquina.value) return selectMaquina.value;
+
+  const params = new URLSearchParams(window.location.search);
+  return params.get('maquina') || params.get('identificador') || '';
+}
+
+async function carregarDashboardRAM() {
+  const identificador = obterIdentificadorSelecionado();
+  const rota = identificador
+    ? `${API_BASE}/dashboard/ram/${encodeURIComponent(identificador)}`
+    : `${API_BASE}/dashboard/ram`;
+
+  try {
+    const resposta = await fetch(rota, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!resposta.ok) {
+      throw new Error(`HTTP ${resposta.status}`);
+    }
+
+    dadosDashboardAtual = await resposta.json();
+    const historico15m = dadosDashboardAtual?.janelas_15m?.historico_15m || [];
+
+    atualizarKPIsEBanner(dadosDashboardAtual);
+    criarGraficoProjecao(
+      'grafico-ram-projecao',
+      historico15m,
+      dadosDashboardAtual?.ram?.previsao,
+      dadosDashboardAtual?.ram?.atual?.uso_percent
+    );
+    criarGraficoPaginacao('grafico-paginacao', historico15m);
+    renderizarTabelaProcessos();
+  } catch (erro) {
+    console.error('[Dashboard RAM] Falha ao carregar dados da API:', erro);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Abas da tabela ("Maior uso" / "Maior crescimento")
+  const tabs = document.querySelectorAll('.table-tabs .tab');
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', (e) => {
+      tabs.forEach((t) => t.classList.remove('active'));
+      e.currentTarget.classList.add('active');
+      abaProcessosAtiva =
+        e.currentTarget.dataset.aba || (index === 0 ? 'maior_uso' : 'maior_crescimento');
+      renderizarTabelaProcessos();
+    });
+  });
+
+  // Troca de máquina no seletor do topo
+  const selectMaquina = document.querySelector('#select-maquina');
+  if (selectMaquina) {
+    selectMaquina.addEventListener('change', carregarDashboardRAM);
+  }
+
+  // Primeira carga + atualização periódica
+  carregarDashboardRAM();
+  setInterval(carregarDashboardRAM, INTERVALO_ATUALIZACAO_MS);
 });

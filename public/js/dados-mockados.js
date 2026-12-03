@@ -578,6 +578,25 @@ function renderizarServidorMonitoradoTopbar() {
 
 if (typeof document !== "undefined") {
   document.addEventListener("DOMContentLoaded", renderizarServidorMonitoradoTopbar);
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!window.location.pathname.includes("/dashboard/")) return;
+    const identificador = new URLSearchParams(window.location.search).get("identificador") ||
+      sessionStorage.getItem("SERVIDOR_SELECIONADO_IDENTIFICADOR");
+    if (!identificador) return;
+    document.querySelectorAll('a[href*="dashboard-"]').forEach(link => {
+      const url = new URL(link.href, window.location.href);
+      if (url.origin === window.location.origin && /\/dashboard-(geral|cpu|ram|disk|rede)\.html$/.test(url.pathname)) {
+        url.searchParams.set("identificador", identificador);
+        link.href = url.href;
+      }
+    });
+    document.querySelectorAll("button.menu-btn-back").forEach(botao => {
+      botao.removeAttribute("onclick");
+      botao.addEventListener("click", () => {
+        window.location.href = `dashboard-geral.html?identificador=${encodeURIComponent(identificador)}`;
+      });
+    });
+  });
 }
 
 /**

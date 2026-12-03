@@ -15,10 +15,12 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import math
+import random
 
 # Importação do dotenv para carregamento de configurações do arquivo .env
 try:
-    from dotenv import dotenv_values, load_dotenv
+    from dotenv import load_dotenv
 except ImportError as erro:
     print(f"\n{'=' * 100}\nErro ao carregar a biblioteca python-dotenv: {erro}\nInstale com: pip install python-dotenv\n{'=' * 100}")
     sys.exit(1)
@@ -32,38 +34,26 @@ except ImportError as erro:
 
 try:
     import boto3
+    from botocore.utils import InstanceMetadataRegionFetcher
 except ImportError:
     boto3 = None
+    InstanceMetadataRegionFetcher = None
 
+
+def obter_regiao_instancia():
+    """Captura a região da instância via sessão boto3 ou metadados EC2 (IMDS)."""
+    if boto3 is None:
+        return None
+    try:
+        regiao = boto3.Session().region_name
+        if not regiao and InstanceMetadataRegionFetcher is not None:
+            regiao = InstanceMetadataRegionFetcher(timeout=1, num_attempts=1).retrieve_region()
+        return regiao or None
+    except Exception:
+        return None
 
 
 # configuração
-
-
-INTERVALO_COLETA = 1       # segundos de espera entre ciclos
-INTERVALO_CPU = 1          # segundos de medição do uso de CPU (bloqueante)
-TOP_PROCESSOS = 50         # quantos processos gravar por ciclo (0 = todos)
-TOP_PROCESSOS_IO = 10      # vagas extras para processos com maior I/O de disco
-
-# Estes dois valores são preenchidos pela API no momento do download.
-TOKEN_INSTALACAO = "__TRACKCOMMERCE_TOKEN__"
-API_BASE_URL = "__TRACKCOMMERCE_API_URL__"
-
-# Partições ignoradas no monitoramento
-FS_IGNORADOS = {"", "squashfs", "iso9660", "udf", "overlay", "devtmpfs", "tmpfs"} # Partições não especificadas no arquivo de Capturas de Métricas e no Figma
-
-# Configurações AWS S3 (opcional) 
-AWS_ENVIAR = os.getenv("AWS_ENVIAR", "False").lower() in ("true", "1", "t", "yes")
-AWS_BUCKET = os.getenv("AWS_BUCKET", "")
-AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
-AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "")
-AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
-AWS_SESSION_TOKEN = os.getenv("AWS_SESSION_TOKEN", "")
-AWS_PREFIXO = "track-commerce/bronze"
-INTERVALO_UPLOAD_S = int(os.getenv("INTERVALO_UPLOAD_S", "300"))
-
-
-
 #diretório padrão da aplicação
 
 
@@ -80,7 +70,22 @@ os.chdir(DIR_APP)
 # Carrega as variáveis do arquivo .env localizado no diretório da aplicação
 caminho_env = os.path.join(DIR_APP, ".env")
 load_dotenv(dotenv_path=caminho_env)
-config = dotenv_values(caminho_env)
+
+# Estes valores são preenchidos pela API no momento do download (podem ser sobrescritos no .env).
+_TOKEN_INSTALACAO_PADRAO = "__TRACKCOMMERCE_TOKEN__"
+_API_BASE_URL_PADRAO = "__TRACKCOMMERCE_API_URL__"
+_AWS_BUCKET_BRONZE_PADRAO = "__TRACKCOMMERCE_AWS_BUCKET_BRONZE__"
+_AWS_REGION_PADRAO = "__TRACKCOMMERCE_AWS_REGION__"
+_AWS_ENVIAR_PADRAO = "__TRACKCOMMERCE_AWS_ENVIAR__"
+
+_token_embed = "" if _TOKEN_INSTALACAO_PADRAO.startswith("__") else _TOKEN_INSTALACAO_PADRAO
+_api_embed = "" if _API_BASE_URL_PADRAO.startswith("__") else _API_BASE_URL_PADRAO
+_bucket_bronze_embed = "" if _AWS_BUCKET_BRONZE_PADRAO.startswith("__") else _AWS_BUCKET_BRONZE_PADRAO
+_aws_region_embed = "" if _AWS_REGION_PADRAO.startswith("__") else _AWS_REGION_PADRAO
+_aws_enviar_embed = "" if _AWS_ENVIAR_PADRAO.startswith("__") else _AWS_ENVIAR_PADRAO
+
+TOKEN_INSTALACAO = (os.getenv("TOKEN_INSTALACAO", "").strip() or _token_embed).strip()
+API_BASE_URL = (os.getenv("API_BASE_URL", "").strip() or _api_embed or "http://localhost:3333").rstrip("/")
 
 DIR_BRONZE = os.path.join(DIR_APP, "track-commerce", "bronze")
 os.makedirs(DIR_BRONZE, exist_ok=True)
@@ -90,7 +95,11 @@ os.makedirs(DIR_BRONZE, exist_ok=True)
 # CONFIGURAÇÕES
 # ==========================================================================================
 
-INTERVALO_COLETA = 1       # segundos de espera entre ciclos
+SIMULAR_HISTORICO = os.getenv("SIMULAR_HISTORICO", "False").lower() in ("true", "1", "t", "yes")
+SIMULACAO_MESES = int(os.getenv("SIMULACAO_MESES", "24"))
+SIMULACAO_PAUSA_MES_S = int(os.getenv("SIMULACAO_PAUSA_MES_S", "20"))
+
+INTERVALO_COLETA = max(1, int(os.getenv("INTERVALO_COLETA", "30")))  # segundos de espera entre ciclos (padrão 30s)
 INTERVALO_CPU = 1          # segundos de medição do uso de CPU (bloqueante)
 TOP_PROCESSOS = 50         # quantos processos gravar por ciclo (0 = todos)
 TOP_PROCESSOS_IO = 10      # vagas extras para processos com maior I/O de disco
@@ -99,14 +108,32 @@ TOP_PROCESSOS_IO = 10      # vagas extras para processos com maior I/O de disco
 FS_IGNORADOS = {"", "squashfs", "iso9660", "udf", "overlay", "devtmpfs", "tmpfs"}
 
 # Configurações AWS S3 via dotenv (com fallbacks padrão)
-AWS_ENVIAR = config.get("AWS_ENVIAR", "False").lower() in ("true", "1", "t", "yes")
-AWS_BUCKET = config.get("AWS_BUCKET", "")
-AWS_REGION = config.get("AWS_REGION", "us-east-1")
-AWS_ACCESS_KEY_ID = config.get("AWS_ACCESS_KEY_ID", "")
-AWS_SECRET_ACCESS_KEY = config.get("AWS_SECRET_ACCESS_KEY", "")
-AWS_SESSION_TOKEN = config.get("AWS_SESSION_TOKEN", "")
-AWS_PREFIXO = "track-commerce/bronze"
-INTERVALO_UPLOAD_S = int(config.get("INTERVALO_UPLOAD_S", "300"))
+_regiao_detectada = obter_regiao_instancia()
+regiao_instancia = _regiao_detectada or "Desconhecida"
+
+AWS_ENVIAR = (os.getenv("AWS_ENVIAR", "").strip() or _aws_enviar_embed or "False").lower() in ("true", "1", "t", "yes")
+AWS_REGION = os.getenv("AWS_REGION", "").strip() or _aws_region_embed or _regiao_detectada or "us-east-1"
+AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+AWS_SESSION_TOKEN = os.getenv("AWS_SESSION_TOKEN", "").strip()
+INTERVALO_UPLOAD_S = max(30, int(os.getenv("INTERVALO_UPLOAD_S", "180")))
+AWS_BUCKET_BRONZE = (os.getenv("AWS_BUCKET_BRONZE", "").strip() or _bucket_bronze_embed).strip()
+DECLARED_MONTHLY_COST = None
+_decl = os.getenv("DECLARED_MONTHLY_COST", "").strip()
+if _decl:
+    try:
+        DECLARED_MONTHLY_COST = float(_decl)
+    except Exception:
+        DECLARED_MONTHLY_COST = None
+
+# Configurações Globalping (1 requisição por janela de 15 minutos)
+GLOBALPING_TARGET = os.getenv("GLOBALPING_TARGET", "").strip()
+GLOBALPING_REGIAO = os.getenv("GLOBALPING_REGIAO", "BR").strip()
+INTERVALO_GLOBALPING_S = int(os.getenv("INTERVALO_GLOBALPING_S", "900"))
+GLOBALPING_PACKETS = max(1, min(16, int(os.getenv("GLOBALPING_PACKETS", "4"))))
+GLOBALPING_RETRY_S = max(15, int(os.getenv("GLOBALPING_RETRY_S", "60")))
+
+
 
 
 # ==========================================================================================
@@ -126,14 +153,104 @@ print(f'''
 ''')
 
 print(f"Sistema: {platform.system()}")
+print(f"Região: {regiao_instancia}")
 
 
-# UUID - identificador da máquina
+# UUID - identificador estável da máquina e metadados EC2
+
+_cache_metadados_ec2 = None
+_ts_metadados_ec2 = None
+INTERVALO_CACHE_IMDS_S = 900
+
+
+def normalizar_identificador(valor):
+    """Normaliza o identificador para nome canônico de pasta/arquivo (minúsculo, sem '-' ou '_')."""
+    if not valor:
+        return ""
+    return str(valor).strip().lower().replace("-", "").replace("_", "")
+
+
+def obter_metadados_ec2(timeout=0.3, forcar=False):
+    """
+    Tenta obter metadados EC2 via IMDSv2/v1 (com cache em memória). Retorna dicionário com:
+    ec2_instance_id, ec2_instance_type, ec2_availability_zone, ec2_region, ec2_tenancy,
+    ec2_public_ip, _ec2_metadata_ok.
+    """
+    global _cache_metadados_ec2, _ts_metadados_ec2
+    agora = time.monotonic()
+    if (
+        not forcar
+        and _cache_metadados_ec2 is not None
+        and _ts_metadados_ec2 is not None
+        and (agora - _ts_metadados_ec2) < INTERVALO_CACHE_IMDS_S
+    ):
+        return _cache_metadados_ec2
+
+    base = "http://169.254.169.254/latest"
+    headers = {}
+    try:
+        # IMDSv2 token
+        req = urllib.request.Request(
+            base + "/api/token",
+            method="PUT",
+            headers={"X-aws-ec2-metadata-token-ttl-seconds": "60"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            token = r.read().decode("utf-8")
+            if token:
+                headers["X-aws-ec2-metadata-token"] = token
+    except Exception:
+        # token failure -> try IMDSv1 fallback
+        headers = {}
+
+    def _md(path):
+        try:
+            req = urllib.request.Request(base + path, headers=headers or None)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8")
+        except Exception:
+            return None
+
+    inst_id = _md("/meta-data/instance-id")
+    inst_type = _md("/meta-data/instance-type") if inst_id else None
+    az = _md("/meta-data/placement/availability-zone") if inst_id else None
+    tenancy = (_md("/meta-data/placement/tenancy") or None) if inst_id else None
+    public_ip = _md("/meta-data/public-ipv4") if inst_id else None
+    doc = _md("/dynamic/instance-identity/document") if inst_id else None
+    platform_meta = _md("/meta-data/platform") if inst_id else None
+    region = None
+    if doc:
+        try:
+            j = json.loads(doc)
+            region = j.get("region")
+        except Exception:
+            region = None
+
+    _cache_metadados_ec2 = {
+        "ec2_instance_id": inst_id,
+        "ec2_instance_type": inst_type,
+        "ec2_availability_zone": az,
+        "ec2_region": region,
+        "ec2_tenancy": tenancy,
+        "platform": platform_meta,
+        "ec2_public_ip": public_ip,
+        "_ec2_metadata_ok": bool(inst_id or inst_type),
+    }
+    _ts_metadados_ec2 = agora
+    return _cache_metadados_ec2
 
 
 def get_machineUUID():
-    """Devolve um identificador estável da máquina"""
+    """
+    Devolve um identificador estável e único da máquina.
+    Em instâncias EC2, prioriza o ec2_instance_id para evitar colisão em VMs clonadas da mesma AMI.
+    """
     try:
+        md_inicial = obter_metadados_ec2()
+        ec2_id = (md_inicial.get("ec2_instance_id") or "").strip()
+        if ec2_id:
+            return ec2_id
+
         if sys.platform == "win32":
             try:
                 txt = subprocess.check_output("wmic csproduct get uuid", shell=True,
@@ -164,8 +281,8 @@ def get_machineUUID():
 
 def ativar_agente(identificador):
     """Cadastra ou reativa esta máquina antes de iniciar a coleta."""
-    if TOKEN_INSTALACAO.startswith("__TRACKCOMMERCE_"):
-        print("Agente sem token. Baixe uma nova cópia pelo painel TrackCommerce.")
+    if not TOKEN_INSTALACAO:
+        print("TOKEN_INSTALACAO não foi informado no arquivo .env.")
         return None
 
     dados = json.dumps({
@@ -175,7 +292,7 @@ def ativar_agente(identificador):
         "plataforma": platform.platform()
     }).encode("utf-8")
     requisicao = urllib.request.Request(
-        f"{API_BASE_URL.rstrip('/')}/agente/ativar",
+        f"{API_BASE_URL}/agente/ativar",
         data=dados,
         headers={
             "Authorization": f"Bearer {TOKEN_INSTALACAO}",
@@ -198,9 +315,18 @@ def ativar_agente(identificador):
 
 
 mach_uuid = get_machineUUID()
-identificador_servidor = str(mach_uuid).replace("-", "_")
-print(f"UUID da Máquina: {mach_uuid}")
+identificador_canonico = normalizar_identificador(mach_uuid)
+print(f"Identificador da Máquina: {mach_uuid} (canônico: {identificador_canonico})")
 
+
+#Para testar localmente:
+#registro_agente = {
+#   "id_empresa": 1,
+#    "empresa": "Teste Local"
+#}
+
+
+#Para testar não localmente:
 registro_agente = ativar_agente(str(mach_uuid))
 if registro_agente is None:
     sys.exit(1)
@@ -212,7 +338,12 @@ if registro_agente is None:
 HEADER_SISTEMA = [
     # Identificação
     "identifier", "enterprise_identifier", "enterprise_reason", "vm_nome",
-    "timestamp", "hostname", "os", "platform", "boot_time",
+    "timestamp", "hostname", "os", "platform", "region", "boot_time",
+    # Hardware normalizado / EC2 metadata
+    "vcpus", "ram_gb", "disk_gb",
+    "ec2_instance_id", "ec2_instance_type", "ec2_availability_zone", "ec2_region",
+    "ec2_tenancy", "ec2_license_model", "ec2_operating_system", "ec2_preinstalled_sw",
+    "hardware_payload_source", "declared_monthly_cost",
 
     # CPU
     "cpu_percent", "cpu_por_nucleo", "cpu_freq_current", "cpu_freq_min", "cpu_freq_max",
@@ -240,11 +371,19 @@ HEADER_SISTEMA = [
     "disk_read_time", "disk_write_time",
 
     # Rede (contadores acumulados)
-    "network_bytes_sent", "network_bytes_recv", "network_packets_sent", "network_packets_recv",
-    "network_errin", "network_errout", "network_dropin", "network_dropout",
+    "network_bytes_sent", "network_bytes_recv","network_packets_sent", "network_packets_recv",
+    "network_errin", "network_errout",
+    "network_dropin", "network_dropout",
+
+    # Novas métricas de tráfego por minuto
+    "network_recv_mb_min", "network_sent_mb_min",
 
     # Conexões ativas agregadas por estado
     "net_conn_total", "net_established", "net_time_wait", "net_close_wait", "net_none", "net_outros",
+
+    # Rota Externa (Globalping - 15m)
+    "ec2_public_ip", "globalping_regiao", "globalping_target",
+    "globalping_latencia_ms", "globalping_perda_pct", "globalping_perda_pacotes",
 ]
 
 HEADER_PARTICOES = [
@@ -263,10 +402,21 @@ HEADER_CONEXOES_REDE = [
     "local_ip", "local_port", "remote_ip", "remote_port", "status"
 ]
 
-arquivo_sistema = os.path.join(DIR_BRONZE, f"{identificador_servidor}_sistema.csv")
-arquivo_particoes = os.path.join(DIR_BRONZE, f"{identificador_servidor}_particoes.csv")
-arquivo_processos = os.path.join(DIR_BRONZE, f"{identificador_servidor}_processos.csv")
-arquivo_conexoes_rede = os.path.join(DIR_BRONZE, f"{identificador_servidor}_conexoes_rede.csv")
+
+def obter_caminhos_dia(data_ref=None):
+    """
+    Retorna a data de referência (YYYY-MM-DD) e os caminhos particionados por dia.
+    Evita crescimento infinito dos CSVs e mantém a ordem de envio (auxiliares antes de sistema).
+    """
+    data_str = data_ref or datetime.datetime.now().strftime("%Y-%m-%d")
+    pasta_dia = os.path.join(DIR_BRONZE, data_str)
+    os.makedirs(pasta_dia, exist_ok=True)
+    return data_str, {
+        "particoes": os.path.join(pasta_dia, f"{identificador_canonico}_particoes.csv"),
+        "processos": os.path.join(pasta_dia, f"{identificador_canonico}_processos.csv"),
+        "conexoes_rede": os.path.join(pasta_dia, f"{identificador_canonico}_conexoes_rede.csv"),
+        "sistema": os.path.join(pasta_dia, f"{identificador_canonico}_sistema.csv"),
+    }
 
 
 def gravar_csv(caminho, cabecalho, linhas):
@@ -300,35 +450,56 @@ def obter_cliente_s3():
         print("[AVISO] AWS_ENVIAR=True, mas boto3 não está instalado. Envio ao S3 desativado.")
         _s3_desativado = True
         return None
-    if not (AWS_BUCKET and AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY):
-        print("[AVISO] Bucket ou credenciais AWS ausentes no arquivo .env. Envio ao S3 desativado.")
+    if not AWS_BUCKET_BRONZE:
+        print("[AVISO] AWS_BUCKET_BRONZE ausente. Envio ao S3 desativado.")
         _s3_desativado = True
         return None
     try:
-        _cliente_s3 = boto3.client(
-            "s3",
-            aws_access_key_id=AWS_ACCESS_KEY_ID,
-            aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
-            aws_session_token=AWS_SESSION_TOKEN or None,
-            region_name=AWS_REGION,
-        )
+        if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY:
+            _cliente_s3 = boto3.client(
+                "s3",
+                aws_access_key_id=AWS_ACCESS_KEY_ID,
+                aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
+                aws_session_token=AWS_SESSION_TOKEN or None,
+                region_name=AWS_REGION,
+            )
+        else:
+            # Usa automaticamente a IAM Role da EC2 (LabRole) ou ~/.aws/credentials
+            _cliente_s3 = boto3.client("s3", region_name=AWS_REGION)
     except Exception as erro:
         print(f"[AVISO] Não foi possível criar o cliente S3: {erro}")
         _s3_desativado = True
     return _cliente_s3
 
 
-def enviar_arquivos_s3(caminhos):
+def enviar_arquivos_s3(data_ref=None):
+    """
+    Envia os CSVs do dia ao S3 Bronze em <empresa>/<id_canonico>/<YYYY-MM-DD>/<arquivo>.csv.
+    Opção A: envia os arquivos auxiliares primeiro e _sistema.csv por último para que o
+    gatilho da Lambda (Suffix=_sistema.csv) dispare apenas 1 vez já com todos os dados prontos.
+    """
+    empresa = str(registro_agente.get("id_empresa") or "")
+    if not empresa.isdecimal():
+        print("[AVISO] ID de empresa inválido; CSVs mantidos apenas localmente.")
+        return
     cliente = obter_cliente_s3()
     if cliente is None:
         return
-    for caminho in caminhos:
+
+    data_str, caminhos = obter_caminhos_dia(data_ref)
+    ordem_upload = [
+        caminhos["particoes"],
+        caminhos["processos"],
+        caminhos["conexoes_rede"],
+        caminhos["sistema"],
+    ]
+    for caminho in ordem_upload:
         if not os.path.isfile(caminho):
             continue
-        chave = f"{AWS_PREFIXO}/{os.path.basename(caminho)}"
+        chave = f"{empresa}/{identificador_canonico}/{data_str}/{os.path.basename(caminho)}"
         try:
-            cliente.upload_file(caminho, AWS_BUCKET, chave)
-            print(f"[S3] Enviado: s3://{AWS_BUCKET}/{chave}")
+            cliente.upload_file(caminho, AWS_BUCKET_BRONZE, chave)
+            print(f"[S3] Enviado: s3://{AWS_BUCKET_BRONZE}/{chave}")
         except Exception as erro:
             print(f"[AVISO] Falha ao enviar {caminho} ao S3: {erro}")
 
@@ -367,7 +538,7 @@ def coletar_processos(timestamp):
             ram = info.get("memory_percent")
 
             linhas.append([
-                mach_uuid, timestamp, info.get("pid"), proc.ppid(), info.get("name"),
+                mach_uuid, timestamp, info.get("pid"), info.get("ppid"), info.get("name"),
                 info.get("username"), info.get("status"),
                 round(cpu, 2) if cpu is not None else None,
                 round(ram, 2) if ram is not None else None,
@@ -420,7 +591,7 @@ def contar_conexoes_resumo():
     vazio = {"total": None, "established": None, "time_wait": None,
              "close_wait": None, "none": None, "outros": None}
     try:
-        conexoes = psutil.net_connections(kind="inet")
+        conexoes = psutil.net_connections(kind="tcp")
     except (psutil.AccessDenied, OSError, NotImplementedError):
         return vazio
     estados = {}
@@ -433,7 +604,98 @@ def contar_conexoes_resumo():
     return {"total": total, **principais, "outros": total - sum(principais.values())}
 
 
+ultima_amostra_rede = None
+
+_ultimo_globalping_sucesso_ts = None
+_ultima_tentativa_globalping_ts = None
+_ultimo_globalping_dado = None
+
+
+def consultar_globalping_unico(target_host, regiao="BR"):
+    """Faz 1 única medição de ping na API Globalping e retorna um resultado consolidado."""
+    if not target_host:
+        return None
+    try:
+        payload = json.dumps({
+            "type": "ping",
+            "target": target_host,
+            "measurementOptions": {"packets": GLOBALPING_PACKETS},
+            "locations": [{"country": regiao, "limit": 1}],
+        }).encode("utf-8")
+        req_create = urllib.request.Request(
+            "https://api.globalping.io/v1/measurements",
+            data=payload,
+            headers={"Content-Type": "application/json", "User-Agent": "TrackCommerce-Captura/1.0"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_create, timeout=10) as resp:
+            criado = json.loads(resp.read().decode("utf-8"))
+        measurement_id = criado.get("id")
+        if not measurement_id:
+            print(f"[AVISO Globalping] API não retornou ID da medição para {target_host}.")
+            return None
+
+        status_final = "in-progress"
+        for _ in range(25):
+            time.sleep(0.8)
+            req_poll = urllib.request.Request(
+                f"https://api.globalping.io/v1/measurements/{measurement_id}",
+                headers={"User-Agent": "TrackCommerce-Captura/1.0"},
+                method="GET",
+            )
+            with urllib.request.urlopen(req_poll, timeout=10) as resp_poll:
+                medicao = json.loads(resp_poll.read().decode("utf-8"))
+            status_final = medicao.get("status")
+            if status_final == "finished" and medicao.get("results"):
+                stats_list = [r.get("result", {}).get("stats") for r in medicao["results"] if r.get("result", {}).get("stats")]
+                if not stats_list:
+                    print(f"[AVISO Globalping] Medição {measurement_id} ({target_host}) finalizou sem estatísticas.")
+                    return None
+                latencias_validas = [float(s["avg"]) for s in stats_list if s.get("avg") is not None]
+                latencia = round(sum(latencias_validas) / len(latencias_validas), 2) if latencias_validas else None
+                perda_pct = round(sum(float(s.get("loss") or 0) for s in stats_list) / len(stats_list), 2)
+                perda_pacotes = int(sum(int(s.get("drop") or 0) for s in stats_list))
+                latencia_txt = f"{latencia}ms" if latencia is not None else "N/A"
+                print(f"[Globalping] {target_host} ({regiao}): latência={latencia_txt}, perda={perda_pacotes} pcts ({perda_pct}%)")
+                return {
+                    "regiao": regiao,
+                    "target": target_host,
+                    "latencia_ms": latencia,
+                    "perda_pct": perda_pct,
+                    "perda_pacotes": perda_pacotes,
+                }
+        print(f"[AVISO Globalping] Medição {measurement_id} para {target_host} não finalizou a tempo (status={status_final}).")
+    except Exception as erro:
+        print(f"[AVISO Globalping] Falha ao consultar rota externa ({target_host}): {erro}")
+    return None
+
+
+def obter_globalping_15m(target_host, regiao="BR"):
+    """Garante no máximo 1 consulta bem-sucedida ao Globalping por janela de 15 minutos, com retry curto em falha."""
+    global _ultimo_globalping_sucesso_ts, _ultima_tentativa_globalping_ts, _ultimo_globalping_dado
+    if not target_host:
+        return None
+    agora = time.monotonic()
+    precisa_atualizar = (
+        _ultimo_globalping_sucesso_ts is None
+        or (agora - _ultimo_globalping_sucesso_ts) >= INTERVALO_GLOBALPING_S
+    )
+    pode_tentar = (
+        _ultima_tentativa_globalping_ts is None
+        or (agora - _ultima_tentativa_globalping_ts) >= GLOBALPING_RETRY_S
+    )
+    if precisa_atualizar and pode_tentar:
+        _ultima_tentativa_globalping_ts = agora
+        resultado = consultar_globalping_unico(target_host, regiao)
+        if resultado is not None:
+            _ultimo_globalping_sucesso_ts = agora
+            _ultimo_globalping_dado = resultado
+    return _ultimo_globalping_dado
+
+
 def coletar_ciclo():
+    global ultima_amostra_rede
+
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     # CPU
@@ -449,12 +711,44 @@ def coletar_ciclo():
     # Disco Raiz
     try:
         root_disk = psutil.disk_usage(os.path.abspath(os.sep))
-        d_root_total, d_root_used, d_root_free, d_root_pct = root_disk.total, root_disk.used, root_disk.free, root_disk.percent
+        d_root_total, d_root_used, d_root_free, d_root_pct = (
+            root_disk.total, root_disk.used, root_disk.free, root_disk.percent
+        )
     except Exception:
         d_root_total = d_root_used = d_root_free = d_root_pct = None
 
     disk_io = psutil.disk_io_counters()
     rede = psutil.net_io_counters()
+
+    # NOVO: Cálculo do tráfego de rede em MB/min
+    agora_rede = time.monotonic()
+
+    network_recv_mb_min = None
+    network_sent_mb_min = None
+
+    if rede is not None:
+        if ultima_amostra_rede is not None:
+            anterior_t, anterior_recv, anterior_sent = ultima_amostra_rede
+
+            segundos = agora_rede - anterior_t
+
+            delta_recv = rede.bytes_recv - anterior_recv
+            delta_sent = rede.bytes_sent - anterior_sent
+
+            if segundos > 0 and delta_recv >= 0 and delta_sent >= 0:
+                network_recv_mb_min = round(
+                    delta_recv / (1024 ** 2) * 60 / segundos, 3
+                )
+
+                network_sent_mb_min = round(
+                    delta_sent / (1024 ** 2) * 60 / segundos, 3
+                )
+
+        ultima_amostra_rede = (
+            agora_rede,
+            rede.bytes_recv,
+            rede.bytes_sent
+        )
 
     # Load Average
     try:
@@ -464,7 +758,11 @@ def coletar_ciclo():
 
     # Contagem total de Threads
     try:
-        total_threads = sum(p.info["num_threads"] for p in psutil.process_iter(attrs=["num_threads"]) if p.info.get("num_threads"))
+        total_threads = sum(
+            p.info["num_threads"]
+            for p in psutil.process_iter(attrs=["num_threads"])
+            if p.info.get("num_threads")
+        )
     except Exception:
         total_threads = None
 
@@ -472,6 +770,23 @@ def coletar_ciclo():
     conexoes_detalhadas = coletar_conexoes_detalhadas(timestamp)
     processos = coletar_processos(timestamp)
     particoes = coletar_particoes(timestamp)
+    # hardware normalizado e detecção EC2
+    try:
+        vcpus = int(psutil.cpu_count(logical=True) or 1)
+    except Exception:
+        vcpus = None
+    try:
+        ram_gb = round(memoria.total / (1024 ** 3), 2) if memoria and getattr(memoria, "total", None) else None
+    except Exception:
+        ram_gb = None
+    try:
+        disk_gb = round(d_root_total / (1024 ** 3), 2) if d_root_total is not None else None
+    except Exception:
+        disk_gb = None
+    md = obter_metadados_ec2()
+    ec2_ok = md.get("_ec2_metadata_ok", False)
+    target_globalping = GLOBALPING_TARGET or md.get("ec2_public_ip")
+    gp = obter_globalping_15m(target_globalping, GLOBALPING_REGIAO) or {}
 
     dados = {
         "identifier": mach_uuid,
@@ -482,8 +797,29 @@ def coletar_ciclo():
         "hostname": platform.node(),
         "os": platform.system(),
         "platform": platform.platform(),
+        "region": regiao_instancia,
         "boot_time": psutil.boot_time(),
+        # normalized hardware & EC2 metadata (may be None)
+        "vcpus": vcpus,
+        "ram_gb": ram_gb,
+        "disk_gb": disk_gb,
+        "ec2_instance_id": md.get("ec2_instance_id"),
+        "ec2_instance_type": md.get("ec2_instance_type"),
+        "ec2_availability_zone": md.get("ec2_availability_zone"),
+        "ec2_region": md.get("ec2_region"),
+        "ec2_tenancy": md.get("ec2_tenancy"),
+        "ec2_license_model": None,
+        # operacional system and preinstalled software hints for Pricing API
+        "ec2_operating_system": (
+            "Windows" if platform.system().lower().startswith("win") else
+            ("Linux" if platform.system().lower().startswith("linux") else platform.system())
+        ),
+        "ec2_preinstalled_sw": None,
+        "hardware_payload_source": "imds" if ec2_ok else "local_psutil",
+        # optional declared monthly cost provided via environment variable (float) or None
+        "declared_monthly_cost": DECLARED_MONTHLY_COST,
 
+        # CPU
         "cpu_percent": cpu_percent,
         "cpu_por_nucleo": "|".join(str(v) for v in por_nucleo),
         "cpu_freq_current": getattr(freq, "current", None),
@@ -494,6 +830,7 @@ def coletar_ciclo():
         "process_count": len(psutil.pids()),
         "thread_count": total_threads,
 
+        # CPU Times
         "cpu_user": getattr(tempos, "user", None),
         "cpu_system": getattr(tempos, "system", None),
         "cpu_idle": getattr(tempos, "idle", None),
@@ -503,8 +840,12 @@ def coletar_ciclo():
         "cpu_softirq": getattr(tempos, "softirq", None),
         "cpu_steal": getattr(tempos, "steal", None),
 
-        "load_1m": load_1m, "load_5m": load_5m, "load_15m": load_15m,
+        # Load Average
+        "load_1m": load_1m,
+        "load_5m": load_5m,
+        "load_15m": load_15m,
 
+        # RAM
         "ram_total": memoria.total,
         "ram_available": memoria.available,
         "ram_used": memoria.used,
@@ -517,14 +858,21 @@ def coletar_ciclo():
         "ram_shared": getattr(memoria, "shared", None),
         "ram_slab": getattr(memoria, "slab", None),
 
-        "swap_total": swap.total, "swap_used": swap.used, "swap_free": swap.free,
-        "swap_percent": swap.percent, "swap_sin": swap.sin, "swap_sout": swap.sout,
+        # Swap
+        "swap_total": swap.total,
+        "swap_used": swap.used,
+        "swap_free": swap.free,
+        "swap_percent": swap.percent,
+        "swap_sin": swap.sin,
+        "swap_sout": swap.sout,
 
+        # Disco Raiz
         "disk_root_total": d_root_total,
         "disk_root_used": d_root_used,
         "disk_root_free": d_root_free,
         "disk_root_percent": d_root_pct,
 
+        # I/O de Disco
         "disk_read_count": getattr(disk_io, "read_count", None),
         "disk_write_count": getattr(disk_io, "write_count", None),
         "disk_read_bytes": getattr(disk_io, "read_bytes", None),
@@ -532,23 +880,388 @@ def coletar_ciclo():
         "disk_read_time": getattr(disk_io, "read_time", None),
         "disk_write_time": getattr(disk_io, "write_time", None),
 
-        "network_bytes_sent": rede.bytes_sent, "network_bytes_recv": rede.bytes_recv,
-        "network_packets_sent": rede.packets_sent, "network_packets_recv": rede.packets_recv,
-        "network_errin": rede.errin, "network_errout": rede.errout,
-        "network_dropin": rede.dropin, "network_dropout": rede.dropout,
+        # Rede
+        "network_bytes_sent": rede.bytes_sent,
+        "network_bytes_recv": rede.bytes_recv,
+        "network_packets_sent": rede.packets_sent,
+        "network_packets_recv": rede.packets_recv,
+        "network_errin": rede.errin,
+        "network_errout": rede.errout,
+        "network_dropin": rede.dropin,
+        "network_dropout": rede.dropout,
 
-        "net_conn_total": conexoes_resumo["total"], "net_established": conexoes_resumo["established"],
-        "net_time_wait": conexoes_resumo["time_wait"], "net_close_wait": conexoes_resumo["close_wait"],
-        "net_none": conexoes_resumo["none"], "net_outros": conexoes_resumo["outros"],
+        # NOVO: Tráfego em MB/min
+        "network_recv_mb_min": network_recv_mb_min,
+        "network_sent_mb_min": network_sent_mb_min,
+
+        # Conexões ativas agregadas por estado
+        "net_conn_total": conexoes_resumo["total"],
+        "net_established": conexoes_resumo["established"],
+        "net_time_wait": conexoes_resumo["time_wait"],
+        "net_close_wait": conexoes_resumo["close_wait"],
+        "net_none": conexoes_resumo["none"],
+        "net_outros": conexoes_resumo["outros"],
+
+        # Rota Externa (Globalping - 15m)
+        "ec2_public_ip": md.get("ec2_public_ip"),
+        "globalping_regiao": gp.get("regiao") if gp else (GLOBALPING_REGIAO if target_globalping else None),
+        "globalping_target": gp.get("target") if gp else target_globalping,
+        "globalping_latencia_ms": gp.get("latencia_ms"),
+        "globalping_perda_pct": gp.get("perda_pct"),
+        "globalping_perda_pacotes": gp.get("perda_pacotes"),
     }
 
-    gravar_csv(arquivo_sistema, HEADER_SISTEMA, [[dados.get(c) for c in HEADER_SISTEMA]])
-    gravar_csv(arquivo_particoes, HEADER_PARTICOES, particoes)
-    gravar_csv(arquivo_processos, HEADER_PROCESSOS, processos)
-    gravar_csv(arquivo_conexoes_rede, HEADER_CONEXOES_REDE, conexoes_detalhadas)
+    data_str, caminhos = obter_caminhos_dia(timestamp[:10])
+    gravar_csv(caminhos["particoes"], HEADER_PARTICOES, particoes)
+    gravar_csv(caminhos["processos"], HEADER_PROCESSOS, processos)
+    gravar_csv(caminhos["conexoes_rede"], HEADER_CONEXOES_REDE, conexoes_detalhadas)
+    gravar_csv(caminhos["sistema"], HEADER_SISTEMA, [[dados.get(c) for c in HEADER_SISTEMA]])
 
     print(f"[{timestamp}] CPU={cpu_percent}% | RAM={memoria.percent:.1f}% | "
           f"Disco Raiz={d_root_pct}% | Conexões={len(conexoes_detalhadas)} | Processos={len(processos)}")
+    return data_str
+
+    # ==========================================================================================
+# SIMULAÇÃO HISTÓRICA (ÚLTIMOS 24 MESES - CAPTURA DE 3 EM 3 MIN)
+# ==========================================================================================
+
+def GerarAlerta(dia):
+    """
+    Aleatoriza quais componentes terão alerta no dia.
+    Retorna mapa no formato: [CPU, RAM, DISCO, REDE, DOWNTIME]
+    Valores com 1 geram alerta (ou downtime de 24 min) naquele dia.
+    """
+    return [
+        1 if random.random() < 0.18 else 0,  # CPU
+        1 if random.random() < 0.15 else 0,  # RAM
+        1 if random.random() < 0.12 else 0,  # DISCO
+        1 if random.random() < 0.15 else 0,  # REDE
+        1 if random.random() < 0.05 else 0,  # DOWNTIME (24 min)
+    ]
+
+
+def _fator_horario(hora_decimal):
+    """Curva suave que simula maior carga no horário comercial (pico ~14h)."""
+    return 0.5 + 0.5 * math.sin((hora_decimal - 8.0) * math.pi / 12.0)
+
+
+def GerarAlertaCPU(em_alerta, hora_decimal, vcpus):
+    """Gera métricas de CPU ao longo do dia (alto uso se em_alerta == 1)."""
+    fator = _fator_horario(hora_decimal)
+    if em_alerta:
+        cpu_pct = round(min(99.5, max(78.0, 82.0 + fator * 14.0 + random.uniform(-3.0, 3.5))), 1)
+        load_1m = round(vcpus * random.uniform(0.95, 1.45), 2)
+    else:
+        cpu_pct = round(min(68.0, max(8.0, 18.0 + fator * 26.0 + random.uniform(-4.0, 4.0))), 1)
+        load_1m = round(vcpus * random.uniform(0.15, 0.55), 2)
+
+    por_nucleo = [round(min(100.0, max(1.0, cpu_pct + random.uniform(-6.0, 6.0))), 1) for _ in range(vcpus)]
+    return {
+        "cpu_percent": cpu_pct,
+        "cpu_por_nucleo": "|".join(str(v) for v in por_nucleo),
+        "load_1m": load_1m,
+        "load_5m": round(load_1m * random.uniform(0.9, 1.05), 2),
+        "load_15m": round(load_1m * random.uniform(0.85, 1.0), 2),
+    }
+
+
+def GerarAlertaRAM(em_alerta, hora_decimal, ram_total, swap_total):
+    """Gera métricas de RAM e Swap ao longo do dia (alto uso se em_alerta == 1)."""
+    fator = _fator_horario(hora_decimal)
+    if em_alerta:
+        ram_pct = round(min(97.5, max(76.0, 80.0 + fator * 13.0 + random.uniform(-2.0, 2.5))), 1)
+        swap_pct = round(min(85.0, max(20.0, 35.0 + fator * 35.0 + random.uniform(-4.0, 4.0))), 1)
+        delta_sin = int(random.uniform(1.5, 4.0) * (1024 ** 2) * 180)
+        delta_sout = int(random.uniform(3.0, 7.5) * (1024 ** 2) * 180)
+    else:
+        ram_pct = round(min(68.0, max(28.0, 38.0 + fator * 18.0 + random.uniform(-3.0, 3.0))), 1)
+        swap_pct = round(random.uniform(2.0, 12.0), 1)
+        delta_sin = int(random.uniform(0.0, 0.2) * (1024 ** 2) * 180)
+        delta_sout = int(random.uniform(0.0, 0.3) * (1024 ** 2) * 180)
+
+    ram_used = int(ram_total * (ram_pct / 100.0))
+    ram_avail = max(0, ram_total - ram_used)
+    swap_used = int(swap_total * (swap_pct / 100.0))
+    swap_free = max(0, swap_total - swap_used)
+
+    return {
+        "ram_total": ram_total,
+        "ram_available": ram_avail,
+        "ram_used": ram_used,
+        "ram_free": ram_avail,
+        "ram_percent": ram_pct,
+        "swap_total": swap_total,
+        "swap_used": swap_used,
+        "swap_free": swap_free,
+        "swap_percent": swap_pct,
+        "delta_sin": delta_sin,
+        "delta_sout": delta_sout,
+    }
+
+
+def GerarAlertaDisco(em_alerta, hora_decimal, disk_total):
+    """Gera métricas de Disco e I/O ao longo do dia (alto uso se em_alerta == 1)."""
+    fator = _fator_horario(hora_decimal)
+    if em_alerta:
+        disk_pct = round(min(97.0, max(85.0, 86.0 + fator * 8.0 + random.uniform(-1.0, 1.5))), 1)
+        delta_read_b = int(random.uniform(40, 120) * (1024 ** 2) * 180)
+        delta_write_b = int(random.uniform(50, 150) * (1024 ** 2) * 180)
+        delta_ops = random.randint(15000, 45000)
+        delta_time_ms = random.randint(40000, 120000)
+    else:
+        disk_pct = round(min(70.0, max(35.0, 48.0 + fator * 6.0 + random.uniform(-1.0, 1.0))), 1)
+        delta_read_b = int(random.uniform(2, 12) * (1024 ** 2) * 180)
+        delta_write_b = int(random.uniform(3, 15) * (1024 ** 2) * 180)
+        delta_ops = random.randint(1200, 5000)
+        delta_time_ms = random.randint(800, 4000)
+
+    disk_used = int(disk_total * (disk_pct / 100.0))
+    disk_free = max(0, disk_total - disk_used)
+
+    return {
+        "disk_root_total": disk_total,
+        "disk_root_used": disk_used,
+        "disk_root_free": disk_free,
+        "disk_root_percent": disk_pct,
+        "delta_read_count": delta_ops,
+        "delta_write_count": delta_ops,
+        "delta_read_bytes": delta_read_b,
+        "delta_write_bytes": delta_write_b,
+        "delta_read_time": delta_time_ms,
+        "delta_write_time": delta_time_ms,
+    }
+
+
+def GerarAlertaRede(em_alerta, hora_decimal):
+    """Gera métricas de Rede ao longo do dia (alto tráfego/perda se em_alerta == 1)."""
+    fator = _fator_horario(hora_decimal)
+    if em_alerta:
+        recv_mb_min = round(180.0 + fator * 140.0 + random.uniform(-20.0, 35.0), 3)
+        sent_mb_min = round(140.0 + fator * 110.0 + random.uniform(-15.0, 25.0), 3)
+        delta_drop = random.randint(40, 220)
+        delta_err = random.randint(10, 60)
+        latencia_ms = round(random.uniform(120.0, 320.0), 2)
+        perda_pct = round(random.uniform(3.0, 12.0), 2)
+        established = random.randint(350, 900)
+    else:
+        recv_mb_min = round(15.0 + fator * 30.0 + random.uniform(-5.0, 8.0), 3)
+        sent_mb_min = round(10.0 + fator * 25.0 + random.uniform(-4.0, 6.0), 3)
+        delta_drop = random.randint(0, 2)
+        delta_err = 0
+        latencia_ms = round(random.uniform(12.0, 38.0), 2)
+        perda_pct = 0.0
+        established = random.randint(40, 180)
+
+    return {
+        "network_recv_mb_min": recv_mb_min,
+        "network_sent_mb_min": sent_mb_min,
+        "delta_bytes_recv": int(recv_mb_min * (1024 ** 2) * 3),  # 3 minutos
+        "delta_bytes_sent": int(sent_mb_min * (1024 ** 2) * 3),
+        "delta_packets_recv": random.randint(8000, 40000),
+        "delta_packets_sent": random.randint(6000, 35000),
+        "delta_drop": delta_drop,
+        "delta_err": delta_err,
+        "net_established": established,
+        "net_time_wait": random.randint(10, 80),
+        "net_close_wait": random.randint(0, 15),
+        "globalping_latencia_ms": latencia_ms,
+        "globalping_perda_pct": perda_pct,
+    }
+
+
+def _meses_anteriores(qtd_meses):
+    """Retorna lista de tuplas (ano, mes) dos últimos N meses em ordem cronológica."""
+    hoje = datetime.date.today()
+    ano, mes = hoje.year, hoje.month
+    lista = []
+    for _ in range(qtd_meses):
+        lista.append((ano, mes))
+        mes -= 1
+        if mes == 0:
+            mes = 12
+            ano -= 1
+    return list(reversed(lista))
+
+
+def executar_simulacao_24_meses():
+    """
+    Simula os últimos 24 meses (captura de 3 em 3 min), 1 mês a cada 20 segundos.
+    Grava no padrão Bronze particionado por dia e envia ao S3 se AWS_ENVIAR=True.
+    """
+    print(f"\n{'=' * 100}\nINICIANDO SIMULAÇÃO HISTÓRICA ({SIMULACAO_MESES} MESES | 1 MÊS A CADA {SIMULACAO_PAUSA_MES_S}s)\n{'=' * 100}")
+
+    vcpus = int(psutil.cpu_count(logical=True) or 4)
+    vcpus_fis = int(psutil.cpu_count(logical=False) or max(1, vcpus // 2))
+    ram_total = psutil.virtual_memory().total
+    swap_total = psutil.swap_memory().total or (4 * (1024 ** 3))
+    try:
+        disk_total = psutil.disk_usage(os.path.abspath(os.sep)).total
+    except Exception:
+        disk_total = 100 * (1024 ** 3)
+
+    md = obter_metadados_ec2()
+    ec2_ok = md.get("_ec2_metadata_ok", False)
+    boot_ts = psutil.boot_time()
+    hoje = datetime.date.today()
+
+    # Contadores acumulados para manter coerência nos deltas da ETL
+    acum = {
+        "swap_sin": 0, "swap_sout": 0,
+        "d_rc": 0, "d_wc": 0, "d_rb": 0, "d_wb": 0, "d_rt": 0, "d_wt": 0,
+        "n_bs": 0, "n_br": 0, "n_ps": 0, "n_pr": 0, "n_err": 0, "n_drop": 0,
+    }
+
+    meses = _meses_anteriores(SIMULACAO_MESES)
+
+    for idx_mes, (ano, mes) in enumerate(meses, start=1):
+        primeiro_dia = datetime.date(ano, mes, 1)
+        prox_mes = datetime.date(ano + 1, 1, 1) if mes == 12 else datetime.date(ano, mes + 1, 1)
+        ultimo_dia = min(prox_mes - datetime.timedelta(days=1), hoje - datetime.timedelta(days=1))
+
+        if primeiro_dia > ultimo_dia:
+            continue
+
+        print(f"\n[SIMULAÇÃO {idx_mes}/{len(meses)}] Gerando mês {ano}-{mes:02d} ({primeiro_dia} até {ultimo_dia})...")
+        dia_atual = primeiro_dia
+
+        while dia_atual <= ultimo_dia:
+            mapa = GerarAlerta(dia_atual)  # [CPU, RAM, DISCO, REDE, DOWNTIME]
+            alerta_cpu, alerta_ram, alerta_disco, alerta_rede, tem_downtime = mapa
+
+            # Se DOWNTIME == 1, sorteia janela de 24 min sem captura
+            downtime_ini = random.randint(480, 1320) if tem_downtime else -1
+            downtime_fim = downtime_ini + 24 if tem_downtime else -1
+
+            linhas_sistema = []
+            for minuto_dia in range(0, 1440, 3):  # de 3 em 3 minutos
+                if tem_downtime and downtime_ini <= minuto_dia < downtime_fim:
+                    continue
+
+                hora = minuto_dia // 60
+                minuto = minuto_dia % 60
+                hora_dec = minuto_dia / 60.0
+                ts = f"{dia_atual.strftime('%Y-%m-%d')} {hora:02d}:{minuto:02d}:00"
+
+                c = GerarAlertaCPU(alerta_cpu, hora_dec, vcpus)
+                r = GerarAlertaRAM(alerta_ram, hora_dec, ram_total, swap_total)
+                d = GerarAlertaDisco(alerta_disco, hora_dec, disk_total)
+                n = GerarAlertaRede(alerta_rede, hora_dec)
+
+                acum["swap_sin"] += r["delta_sin"]
+                acum["swap_sout"] += r["delta_sout"]
+                acum["d_rc"] += d["delta_read_count"]
+                acum["d_wc"] += d["delta_write_count"]
+                acum["d_rb"] += d["delta_read_bytes"]
+                acum["d_wb"] += d["delta_write_bytes"]
+                acum["d_rt"] += d["delta_read_time"]
+                acum["d_wt"] += d["delta_write_time"]
+                acum["n_bs"] += n["delta_bytes_sent"]
+                acum["n_br"] += n["delta_bytes_recv"]
+                acum["n_ps"] += n["delta_packets_sent"]
+                acum["n_pr"] += n["delta_packets_recv"]
+                acum["n_err"] += n["delta_err"]
+                acum["n_drop"] += n["delta_drop"]
+
+                dados = {
+                    "identifier": mach_uuid,
+                    "enterprise_identifier": registro_agente.get("id_empresa"),
+                    "enterprise_reason": registro_agente.get("empresa"),
+                    "vm_nome": platform.node(),
+                    "timestamp": ts,
+                    "hostname": platform.node(),
+                    "os": platform.system(),
+                    "platform": platform.platform(),
+                    "region": regiao_instancia,
+                    "boot_time": boot_ts,
+                    "vcpus": vcpus,
+                    "ram_gb": round(ram_total / (1024 ** 3), 2),
+                    "disk_gb": round(disk_total / (1024 ** 3), 2),
+                    "ec2_instance_id": md.get("ec2_instance_id"),
+                    "ec2_instance_type": md.get("ec2_instance_type"),
+                    "ec2_availability_zone": md.get("ec2_availability_zone"),
+                    "ec2_region": md.get("ec2_region"),
+                    "ec2_tenancy": md.get("ec2_tenancy"),
+                    "ec2_operating_system": "Windows" if platform.system().lower().startswith("win") else "Linux",
+                    "hardware_payload_source": "imds" if ec2_ok else "local_psutil",
+                    "declared_monthly_cost": DECLARED_MONTHLY_COST,
+
+                    # CPU
+                    "cpu_percent": c["cpu_percent"],
+                    "cpu_por_nucleo": c["cpu_por_nucleo"],
+                    "cpu_count_logical": vcpus,
+                    "cpu_count_physical": vcpus_fis,
+                    "process_count": random.randint(90, 180),
+                    "thread_count": random.randint(600, 1400),
+                    "load_1m": c["load_1m"],
+                    "load_5m": c["load_5m"],
+                    "load_15m": c["load_15m"],
+
+                    # RAM & Swap
+                    "ram_total": r["ram_total"],
+                    "ram_available": r["ram_available"],
+                    "ram_used": r["ram_used"],
+                    "ram_free": r["ram_free"],
+                    "ram_percent": r["ram_percent"],
+                    "swap_total": r["swap_total"],
+                    "swap_used": r["swap_used"],
+                    "swap_free": r["swap_free"],
+                    "swap_percent": r["swap_percent"],
+                    "swap_sin": acum["swap_sin"],
+                    "swap_sout": acum["swap_sout"],
+
+                    # Disco
+                    "disk_root_total": d["disk_root_total"],
+                    "disk_root_used": d["disk_root_used"],
+                    "disk_root_free": d["disk_root_free"],
+                    "disk_root_percent": d["disk_root_percent"],
+                    "disk_read_count": acum["d_rc"],
+                    "disk_write_count": acum["d_wc"],
+                    "disk_read_bytes": acum["d_rb"],
+                    "disk_write_bytes": acum["d_wb"],
+                    "disk_read_time": acum["d_rt"],
+                    "disk_write_time": acum["d_wt"],
+
+                    # Rede
+                    "network_bytes_sent": acum["n_bs"],
+                    "network_bytes_recv": acum["n_br"],
+                    "network_packets_sent": acum["n_ps"],
+                    "network_packets_recv": acum["n_pr"],
+                    "network_errin": acum["n_err"],
+                    "network_errout": 0,
+                    "network_dropin": acum["n_drop"],
+                    "network_dropout": 0,
+                    "network_recv_mb_min": n["network_recv_mb_min"],
+                    "network_sent_mb_min": n["network_sent_mb_min"],
+                    "net_conn_total": n["net_established"] + n["net_time_wait"] + n["net_close_wait"],
+                    "net_established": n["net_established"],
+                    "net_time_wait": n["net_time_wait"],
+                    "net_close_wait": n["net_close_wait"],
+                    "net_none": 0,
+                    "net_outros": 0,
+
+                    # Globalping
+                    "ec2_public_ip": md.get("ec2_public_ip"),
+                    "globalping_regiao": GLOBALPING_REGIAO,
+                    "globalping_target": GLOBALPING_TARGET or md.get("ec2_public_ip"),
+                    "globalping_latencia_ms": n["globalping_latencia_ms"],
+                    "globalping_perda_pct": n["globalping_perda_pct"],
+                    "globalping_perda_pacotes": int(n["globalping_perda_pct"]),
+                }
+                linhas_sistema.append([dados.get(col) for col in HEADER_SISTEMA])
+
+            data_str, caminhos = obter_caminhos_dia(dia_atual.strftime("%Y-%m-%d"))
+            gravar_csv(caminhos["sistema"], HEADER_SISTEMA, linhas_sistema)
+            if AWS_ENVIAR:
+                enviar_arquivos_s3(data_str)
+
+            dia_atual += datetime.timedelta(days=1)
+
+        print(f"[SIMULAÇÃO {idx_mes}/{len(meses)}] Mês {ano}-{mes:02d} concluído.")
+        if idx_mes < len(meses):
+            print(f"Aguardando {SIMULACAO_PAUSA_MES_S}s para o próximo mês...")
+            time.sleep(SIMULACAO_PAUSA_MES_S)
+
+    print(f"\n{'=' * 100}\nSIMULAÇÃO CONCLUÍDA! Iniciando captura padrão em tempo real...\n{'=' * 100}\n")
 
 
 # início captura
@@ -560,12 +1273,17 @@ Diretório bronze:
 {DIR_BRONZE}
 
 Intervalo: {INTERVALO_COLETA}s (+ {INTERVALO_CPU}s medição CPU)
-Envio ao S3: {"ATIVADO" if AWS_ENVIAR else "desativado"}
+Envio ao S3: {"ATIVADO (a cada " + str(INTERVALO_UPLOAD_S) + "s)" if AWS_ENVIAR else "desativado"}
 
 {'=' * 100}
 ''')
 
+dia_atual_coleta = datetime.datetime.now().strftime("%Y-%m-%d")
+
 try:
+    if SIMULAR_HISTORICO:
+        executar_simulacao_24_meses()
+
     for _ in psutil.process_iter(["cpu_percent"]):
         pass
 
@@ -573,20 +1291,29 @@ try:
 
     while True:
         try:
-            coletar_ciclo()
+            novo_dia = coletar_ciclo()
+            # Na virada do dia, envia o fechamento do dia anterior antes de seguir no novo dia
+            if AWS_ENVIAR and novo_dia and novo_dia != dia_atual_coleta:
+                enviar_arquivos_s3(dia_atual_coleta)
+                ultimo_upload = time.monotonic()
+            if novo_dia:
+                dia_atual_coleta = novo_dia
         except Exception as erro:
             print(f"[AVISO] Falha no ciclo de coleta: {erro}")
 
         if AWS_ENVIAR and time.monotonic() - ultimo_upload >= INTERVALO_UPLOAD_S:
-            enviar_arquivos_s3([arquivo_sistema, arquivo_particoes, arquivo_processos, arquivo_conexoes_rede])
+            enviar_arquivos_s3(dia_atual_coleta)
             ultimo_upload = time.monotonic()
 
         time.sleep(INTERVALO_COLETA)
 
 except KeyboardInterrupt:
     if AWS_ENVIAR:
-        enviar_arquivos_s3([arquivo_sistema, arquivo_particoes, arquivo_processos, arquivo_conexoes_rede])
+        enviar_arquivos_s3(dia_atual_coleta)
     print(f"\nInterrompendo a captura...\n\n{'=' * 100}\n")
 
 except Exception as e:
     print(f"\nErro inesperado na captura: [ CÓDIGO ERRO = {e.args} ]\n\n{'=' * 100}\n")
+
+
+    

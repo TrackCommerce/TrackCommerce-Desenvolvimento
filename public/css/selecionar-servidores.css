@@ -129,6 +129,11 @@ body {
 	color: #b90000;
 }
 
+.indisponivel, .indisponivel-texto {
+    background: #e8ebef;
+    color: #596273;
+}
+
 .botao {
 	width: 45px;
 	height: 45px;
@@ -570,6 +575,14 @@ body.sem-permissao-edicao .btn-editar,
 	display: flex;
 	align-items: center;
 	gap: 12px;
+	flex-shrink: 0;
+}
+
+.relatorio-empresa-topo {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
 	flex-shrink: 0;
 }
 

@@ -13,10 +13,19 @@ function listar(id) {
         FROM instancia AS i
         JOIN empresa AS e ON i.fk_empresa = e.id_empresa
         JOIN usuario AS u ON u.fk_empresa = e.id_empresa
-        WHERE u.id_usuario = ${id};
+        WHERE u.id_usuario = ?;
     `;
     console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [id]);
+}
+
+function pertenceAoUsuario(id, identificador) {
+    const idCanonico = String(identificador || "").trim().toLowerCase().replace(/[-_]/g, "");
+    return database.executar(`
+        SELECT i.id_instancia, i.fk_empresa, i.identificador, i.nome FROM instancia i
+        JOIN usuario u ON u.fk_empresa = i.fk_empresa
+        WHERE u.id_usuario = ? AND LOWER(REPLACE(REPLACE(i.identificador, '_', ''), '-', '')) = ?
+        LIMIT 1`, [id, idCanonico]);
 }
 
 function editar(idInstancia, nome, identificador, descricao) {
@@ -37,5 +46,6 @@ function editar(idInstancia, nome, identificador, descricao) {
 
 module.exports = {
     listar,
+    pertenceAoUsuario,
     editar
 }

@@ -65,7 +65,37 @@ html:-webkit-full-screen {
   gap: 12px;
 }
 
-.btn-gerar-relatorio {
+.relatorio-central-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.relatorio-central-controles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.select-mes-relatorio-central {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #d9e0ee;
+  background: #ffffff;
+  color: #14213d;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.subtitulo-relatorio-central {
+  font-size: 11px;
+  color: #5b6b84;
+  font-weight: 500;
+}
+
+.btn-instalar-relatorio {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -81,9 +111,19 @@ html:-webkit-full-screen {
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.btn-gerar-relatorio:hover {
+.btn-instalar-relatorio:hover:not(:disabled) {
   background: #ffb896;
   transform: translateY(-1px);
+}
+
+.btn-instalar-relatorio:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.btn-instalar-relatorio.btn-relatorio-indisponivel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .menu-rapido-wrapper {
@@ -186,6 +226,7 @@ html:-webkit-full-screen {
 }
 
 .card-kpi {
+  position: relative;
   background: #ffffff;
   border-radius: 16px;
   padding: 18px 20px;
@@ -466,6 +507,13 @@ html:-webkit-full-screen {
 }
 
 /* Prejuízo Financeiro */
+.kpi-topo-acoes-fin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .pill-comparativo {
   font-size: 11px;
   font-weight: 700;
@@ -666,6 +714,7 @@ html:-webkit-full-screen {
 }
 
 .card-interno {
+  position: relative;
   background: #f8faff;
   border: 1px solid #e8eef8;
   border-radius: 14px;
@@ -884,6 +933,54 @@ html:-webkit-full-screen {
   color: #15803d;
 }
 
+.badge-situacao.inativa {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+/* Sobreposição isolada de erro por KPI */
+.kpi-erro-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(2px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 20px;
+  z-index: 25;
+}
+
+.kpi-erro-icone {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #b91c1c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.kpi-erro-titulo {
+  font-size: 13px;
+  font-weight: 700;
+  color: #14213d;
+}
+
+.kpi-erro-mensagem {
+  font-size: 12px;
+  color: #475569;
+  max-width: 320px;
+  line-height: 1.4;
+}
+
 /* Alertas Por Componente */
 .card-componentes {
   justify-content: space-between;
@@ -1009,8 +1106,7 @@ html:-webkit-full-screen {
   display: none;
 }
 
-.modal-cargos-estilo,
-.modal-relatorio-box {
+.modal-cargos-estilo {
   background: #f2f2f2;
   border-radius: 14px;
   width: 100%;
@@ -1019,11 +1115,6 @@ html:-webkit-full-screen {
   overflow-y: auto;
   padding: 24px 28px;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
-}
-
-.modal-relatorio-box {
-  max-width: 620px;
-  background: #ffffff;
 }
 
 .modal-topo {
@@ -1314,29 +1405,6 @@ html:-webkit-full-screen {
 
 .botao-modal.restaurar:hover {
   background: #203566;
-}
-
-/* Modal Relatório */
-.relatorio-conteudo {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.relatorio-linha {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 13px;
-}
-
-.relatorio-linha strong {
-  color: #14213d;
 }
 
 /* Toast */
