@@ -92,7 +92,7 @@ function buscarPermissoesUsuario(idUsuario) {
     JOIN permissao p ON cp.fk_permissao = p.id_permissao
     WHERE cp.fk_cargo = (
         SELECT fk_cargo FROM usuario WHERE id_usuario = ${idUsuario} LIMIT 1
-    ) OR cp.fk_cargo = ${idUsuario};
+    );
   `;
   console.log("Executando a instrução SQL: \n" + instrucaoSql);
   return database.executar(instrucaoSql);

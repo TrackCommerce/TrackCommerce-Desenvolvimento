@@ -18,7 +18,12 @@ var cacheGoldRam = new Map();
 var clienteS3Cache = null;
 
 var PERIODOS_VALIDOS = ["1h", "6h", "24h", "7d"];
-var JANELAS_POR_PERIODO = { "1h": 4, "6h": 24, "24h": 96 };
+var CONFIG_PERIODO = {
+    "1h": { duracaoMin: 60, bucketMin: 3, maxPontos: 20, resolucao: "3m", fallbackJanelas15m: 4 },
+    "6h": { duracaoMin: 360, bucketMin: 15, maxPontos: 24, resolucao: "15m", fallbackJanelas15m: 24 },
+    "24h": { duracaoMin: 1440, bucketMin: 60, maxPontos: 24, resolucao: "1h", fallbackJanelas15m: 96 },
+    "7d": { duracaoMin: null, bucketMin: null, maxPontos: 7, resolucao: "1d", fallbackJanelas15m: 7 }
+};
 
 var SERIES_REDE = [
     ["perda_local_pacotes", "rede_perda_pacotes_local", "soma"],
@@ -160,6 +165,110 @@ function extrairSeries(lista, formatarLabel, ultimoLabel) {
     return saida;
 }
 
+function parsearTimestampLocalMs(ts) {
+    if (typeof ts !== "string") return NaN;
+    var m = ts.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return NaN;
+    return Date.UTC(
+        Number(m[1]),
+        Number(m[2]) - 1,
+        Number(m[3]),
+        Number(m[4]),
+        Number(m[5]),
+        Number(m[6] || 0)
+    );
+}
+
+function formatarMsParaTimestamp(ms) {
+    var d = new Date(ms);
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:00`;
+}
+
+function agregarHistoricoEmJanelas(registros, cfg) {
+    if (!Array.isArray(registros) || !registros.length || !cfg || !cfg.bucketMin) {
+        return [];
+    }
+
+    var ordenados = registros
+        .map(function (reg) {
+            return { ms: parsearTimestampLocalMs(reg && reg.timestamp), reg: reg };
+        })
+        .filter(function (item) { return Number.isFinite(item.ms); })
+        .sort(function (a, b) { return a.ms - b.ms; });
+
+    if (!ordenados.length) return [];
+
+    var ultimoMs = ordenados[ordenados.length - 1].ms;
+    var corteMs = ultimoMs - (cfg.duracaoMin * 60 * 1000);
+    var bucketMs = cfg.bucketMin * 60 * 1000;
+
+    var grupos = new Map();
+    ordenados.forEach(function (item) {
+        if (item.ms < corteMs) return;
+        var chaveMs = Math.floor(item.ms / bucketMs) * bucketMs;
+        if (!grupos.has(chaveMs)) {
+            grupos.set(chaveMs, []);
+        }
+        grupos.get(chaveMs).push(item.reg);
+    });
+
+    var chavesOrdenadas = Array.from(grupos.keys()).sort(function (a, b) { return a - b; });
+    if (cfg.maxPontos && chavesOrdenadas.length > cfg.maxPontos) {
+        chavesOrdenadas = chavesOrdenadas.slice(-cfg.maxPontos);
+    }
+
+    return chavesOrdenadas.map(function (chaveMs) {
+        var listaGrupo = grupos.get(chaveMs);
+        var agregado = { timestamp: formatarMsParaTimestamp(chaveMs) };
+        SERIES_REDE.forEach(function (item) {
+            var src = item[1];
+            var modo = item[2];
+            agregado[src] = agregarColuna(listaGrupo, src, modo);
+        });
+        return agregado;
+    });
+}
+
+async function montarSeriesIntradia(prefixoGold, dataRef, periodo, opcoes) {
+    var cfg = CONFIG_PERIODO[periodo];
+    var base = dataRef ? new Date(`${dataRef}T12:00:00Z`) : new Date();
+    if (Number.isNaN(base.getTime())) {
+        base = new Date();
+    }
+
+    var diaAtual = base.toISOString().slice(0, 10);
+    var anterior = new Date(base);
+    anterior.setUTCDate(base.getUTCDate() - 1);
+    var diaAnterior = anterior.toISOString().slice(0, 10);
+
+    var datas = [diaAnterior, diaAtual];
+    var leituras = await Promise.all(
+        datas.map(function (dia) {
+            return lerJsonGoldEmRam(`${prefixoGold}/historico/${dia}.json`, opcoes);
+        })
+    );
+
+    var todosRegistros = [];
+    leituras.forEach(function (leitura) {
+        var hist = leitura && leitura.ok && leitura.dados && leitura.dados.rede && leitura.dados.rede.historico;
+        if (Array.isArray(hist) && hist.length) {
+            todosRegistros = todosRegistros.concat(hist);
+        }
+    });
+
+    var janelas = agregarHistoricoEmJanelas(todosRegistros, cfg);
+    if (!janelas.length) return null;
+
+    var serie = extrairSeries(
+        janelas,
+        function (ts) { return String(ts || "").slice(11, 16); },
+        "Agora"
+    );
+    serie.resolucao = cfg.resolucao;
+    return serie;
+}
+
 async function montarSeries7Dias(prefixoGold, dataRef, opcoes) {
     var base = dataRef ? new Date(`${dataRef}T12:00:00Z`) : new Date();
     if (Number.isNaN(base.getTime())) {
@@ -192,11 +301,13 @@ async function montarSeries7Dias(prefixoGold, dataRef, opcoes) {
         return acc;
     }, []);
 
-    return extrairSeries(
+    var serie = extrairSeries(
         dias,
         function (dataStr) { return `${dataStr.slice(8, 10)}/${dataStr.slice(5, 7)}`; },
         "Hoje"
     );
+    serie.resolucao = "1d";
+    return serie;
 }
 
 function identificarChaveLimiteRede(linhaSql) {
@@ -447,20 +558,31 @@ async function obterDadosRede(req, res) {
                 seriesErro = "Sem histórico diário disponível para os últimos 7 dias no Bucket Gold.";
             }
         } else {
-            var janelasRede = redeGold.janelas_15m && Array.isArray(redeGold.janelas_15m.historico_15m)
-                ? redeGold.janelas_15m.historico_15m
-                : null;
-            var janelasGeral = dash.janelas_15m && Array.isArray(dash.janelas_15m.historico_15m)
-                ? dash.janelas_15m.historico_15m
-                : [];
-            var janelasBase = (janelasRede && janelasRede.length) ? janelasRede : janelasGeral;
-            var recorte = janelasBase.slice(-JANELAS_POR_PERIODO[periodo]);
+            var dataRefIntradia = (dash.maquina && dash.maquina.data_referencia)
+                || String((dash.maquina && dash.maquina.ultimo_registro) || "").slice(0, 10);
 
-            seriesDados = extrairSeries(
-                recorte,
-                function (ts) { return String(ts || "").slice(11, 16); },
-                "Agora"
-            );
+            seriesDados = await montarSeriesIntradia(prefixoGold, dataRefIntradia, periodo, {
+                forcarAtualizacao: forcarAtualizacao
+            });
+
+            if (!seriesDados || !seriesDados.labels.length) {
+                var janelasRede = redeGold.janelas_15m && Array.isArray(redeGold.janelas_15m.historico_15m)
+                    ? redeGold.janelas_15m.historico_15m
+                    : null;
+                var janelasGeral = dash.janelas_15m && Array.isArray(dash.janelas_15m.historico_15m)
+                    ? dash.janelas_15m.historico_15m
+                    : [];
+                var janelasBase = (janelasRede && janelasRede.length) ? janelasRede : janelasGeral;
+                var cfgPeriodo = CONFIG_PERIODO[periodo];
+                var recorte = janelasBase.slice(-cfgPeriodo.fallbackJanelas15m);
+
+                seriesDados = extrairSeries(
+                    recorte,
+                    function (ts) { return String(ts || "").slice(11, 16); },
+                    "Agora"
+                );
+                seriesDados.resolucao = "15m";
+            }
 
             if (!seriesDados.labels.length) {
                 seriesOk = false;
@@ -569,5 +691,7 @@ async function obterDadosRede(req, res) {
 module.exports = {
     obterDadosRede,
     mapearLimitesRede,
-    calcularStatusServidorRede
+    calcularStatusServidorRede,
+    agregarHistoricoEmJanelas,
+    CONFIG_PERIODO
 };

@@ -11,10 +11,17 @@ let requisicaoAtual = 0;
 let kpisInicializados = false;
 
 const ROTULO_PERIODO_GRAFICO = {
-    '1h': 'Gráfico: 1h (15m)',
+    '1h': 'Gráfico: 1h (3m)',
     '6h': 'Gráfico: 6h (15m)',
-    '24h': 'Gráfico: 24h (15m)',
+    '24h': 'Gráfico: 24h (1h)',
     '7d': 'Gráfico: 7d (diário)'
+};
+
+const ROTULO_RESOLUCAO = {
+    '3m': '3m',
+    '15m': '15m',
+    '1h': '1h',
+    '1d': 'diário'
 };
 
 function escapeHtml(texto) {
@@ -105,7 +112,7 @@ function renderizarEixoX(idAxis, labels) {
     }
 
     let exibidos = labels;
-    if (labels.length > 5) {
+    if (labels.length > 6) {
         const indices = [
             0,
             Math.round((labels.length - 1) * 0.25),
@@ -120,6 +127,25 @@ function renderizarEixoX(idAxis, labels) {
     el.innerHTML = exibidos.map(lbl => `<span>${escapeHtml(lbl)}</span>`).join('');
 }
 
+function formatarTituloTooltip(index, labels, timestamps) {
+    const label = labels[index] || '';
+    const ts = Array.isArray(timestamps) ? timestamps[index] : null;
+    if (!ts || typeof ts !== 'string') return label;
+    if (ts.length === 10) {
+        const dataBr = `${ts.slice(8, 10)}/${ts.slice(5, 7)}/${ts.slice(0, 4)}`;
+        return label === 'Hoje' ? `${dataBr} (Hoje)` : dataBr;
+    }
+    const hora = ts.slice(11, 16);
+    const diaMes = `${ts.slice(8, 10)}/${ts.slice(5, 7)}`;
+    return label === 'Agora' ? `${diaMes} ${hora} (Agora)` : `${diaMes} ${hora}`;
+}
+
+function calcularRaioPonto(totalPontos) {
+    if (totalPontos <= 10) return 3;
+    if (totalPontos <= 24) return 2.2;
+    return 0;
+}
+
 function criarGraficoRede(
     idCanvas,
     labels,
@@ -131,11 +157,14 @@ function criarGraficoRede(
         dadosExternos = null,
         corExterna = '#7c3aed',
         labelExterna = 'Pacotes perdidos externos (Globalping)',
-        unidadeExterna = 'pacotes'
+        unidadeExterna = 'pacotes',
+        timestamps = null
     } = {}
 ) {
     const canvas = document.getElementById(idCanvas);
     if (!canvas || typeof Chart === 'undefined') return null;
+
+    const raioPonto = calcularRaioPonto(labels.length);
 
     const datasets = [{
         label: label,
@@ -145,7 +174,7 @@ function criarGraficoRede(
         borderWidth: 2,
         tension: 0,
         spanGaps: true,
-        pointRadius: labels.length <= 7 ? 2.5 : 0,
+        pointRadius: raioPonto,
         pointHoverRadius: 4,
         pointHoverBackgroundColor: cor,
         fill: false
@@ -162,7 +191,7 @@ function criarGraficoRede(
             borderDash: [5, 5],
             tension: 0,
             spanGaps: true,
-            pointRadius: labels.length <= 7 ? 2.5 : 0,
+            pointRadius: raioPonto,
             pointHoverRadius: 4,
             pointHoverBackgroundColor: corExterna,
             fill: false
@@ -193,6 +222,10 @@ function criarGraficoRede(
                     boxHeight: 6,
                     usePointStyle: true,
                     callbacks: {
+                        title: function (items) {
+                            if (!items || !items.length) return '';
+                            return formatarTituloTooltip(items[0].dataIndex, labels, timestamps);
+                        },
                         label: function (context) {
                             const un = context.datasetIndex === 1 ? unidadeExterna : unidade;
                             const val = context.parsed.y;
@@ -265,13 +298,14 @@ function criarGraficoConexoes(dados) {
     });
 }
 
-function criarGraficoRedeDuasLinhas(idCanvas, labels, dadosDownload, dadosUpload, unidade = 'MB/m') {
+function criarGraficoRedeDuasLinhas(idCanvas, labels, dadosDownload, dadosUpload, unidade = 'MB/m', timestamps = null) {
     const canvas = document.getElementById(idCanvas);
     if (!canvas || typeof Chart === 'undefined') return null;
 
     const validos = [...dadosDownload, ...dadosUpload].filter(v => Number.isFinite(Number(v))).map(Number);
     const maxVal = validos.length ? Math.max(...validos) : 0;
     const suggestedMax = maxVal > 0 ? Math.ceil((maxVal * 1.2) / 5) * 5 : 10;
+    const raioPonto = calcularRaioPonto(labels.length);
 
     return new Chart(canvas, {
         type: 'line',
@@ -286,7 +320,7 @@ function criarGraficoRedeDuasLinhas(idCanvas, labels, dadosDownload, dadosUpload
                     borderWidth: 2,
                     tension: 0,
                     spanGaps: true,
-                    pointRadius: labels.length <= 7 ? 2.5 : 0,
+                    pointRadius: raioPonto,
                     pointHoverRadius: 4,
                     pointHoverBackgroundColor: '#0284c7',
                     fill: false
@@ -299,7 +333,7 @@ function criarGraficoRedeDuasLinhas(idCanvas, labels, dadosDownload, dadosUpload
                     borderWidth: 2,
                     tension: 0,
                     spanGaps: true,
-                    pointRadius: labels.length <= 7 ? 2.5 : 0,
+                    pointRadius: raioPonto,
                     pointHoverRadius: 4,
                     pointHoverBackgroundColor: '#f59e0b',
                     fill: false
@@ -324,6 +358,10 @@ function criarGraficoRedeDuasLinhas(idCanvas, labels, dadosDownload, dadosUpload
                     boxHeight: 6,
                     usePointStyle: true,
                     callbacks: {
+                        title: function (items) {
+                            if (!items || !items.length) return '';
+                            return formatarTituloTooltip(items[0].dataIndex, labels, timestamps);
+                        },
                         label: function (context) {
                             const val = context.parsed.y;
                             if (val === null || val === undefined) return ` ${context.dataset.label}: --`;
@@ -592,17 +630,21 @@ function renderizarKpisEConexoes(payload) {
     }
 }
 
-function atualizarBadgesPeriodoGraficos(periodo) {
-    const rotulo = ROTULO_PERIODO_GRAFICO[periodo] || `Gráfico: ${periodo}`;
+function atualizarBadgesPeriodoGraficos(periodo, resolucao) {
+    const resTxt = resolucao && ROTULO_RESOLUCAO[resolucao];
+    const rotulo = resTxt
+        ? `Gráfico: ${periodo} (${resTxt})`
+        : (ROTULO_PERIODO_GRAFICO[periodo] || `Gráfico: ${periodo}`);
     document.querySelectorAll('[data-badge-periodo]').forEach(el => {
         el.textContent = rotulo;
     });
 }
 
 function renderizarApenasGraficos(series, periodo) {
-    atualizarBadgesPeriodoGraficos(periodo);
+    atualizarBadgesPeriodoGraficos(periodo, series && series.resolucao);
 
     const labels = (series && Array.isArray(series.labels)) ? series.labels : [];
+    const timestamps = (series && Array.isArray(series.timestamps)) ? series.timestamps : [];
     const semDados = !series || !series.ok || !labels.length;
     const msgErro = (series && series.erro) || 'Sem histórico disponível no Bucket Gold para este intervalo.';
 
@@ -634,7 +676,8 @@ function renderizarApenasGraficos(series, periodo) {
         dadosExternos: series.perda_externa_pacotes || [],
         corExterna: '#7c3aed',
         labelExterna: 'Pacotes perdidos externos (Globalping)',
-        unidadeExterna: 'pacotes'
+        unidadeExterna: 'pacotes',
+        timestamps: timestamps
     });
     renderizarEixoX('axis-pacotes-perdidos', labels);
 
@@ -645,7 +688,8 @@ function renderizarApenasGraficos(series, periodo) {
         labels,
         series.volume_download_mb_m || [],
         series.volume_upload_mb_m || [],
-        'MB/m'
+        'MB/m',
+        timestamps
     );
     renderizarEixoX('axis-trafego-mb', labels);
 
@@ -656,7 +700,8 @@ function renderizarApenasGraficos(series, periodo) {
         labels,
         series.pacotes_download_mil_m || [],
         series.pacotes_upload_mil_m || [],
-        'mil pacotes/m'
+        'mil pacotes/m',
+        timestamps
     );
     renderizarEixoX('axis-trafego-pacotes', labels);
 }

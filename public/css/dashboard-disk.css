@@ -53,6 +53,9 @@ body.modo-tela-cheia main {
     margin-left: 0;
     width: 100%;
     max-width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
 }
 
 /* CABEÇALHO E AÇÕES */
@@ -98,9 +101,58 @@ body.modo-tela-cheia main {
 
 .title-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 10px;
     min-width: 0;
+    flex-wrap: wrap;
+}
+
+.server-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    color: #1a2233;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.server-pill strong {
+    font-weight: 700;
+    color: #1a2233;
+}
+
+.server-pill small {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.server-pill-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    flex-shrink: 0;
+}
+
+.server-pill.atencao .server-pill-dot {
+    background: #f59e0b;
+}
+
+.server-pill.critico .server-pill-dot {
+    background: #ef4444;
+}
+
+.server-pill.estavel .server-pill-dot {
+    background: #10b981;
 }
 
 .title-orange {
@@ -237,6 +289,7 @@ body.modo-tela-cheia main {
 /* FAIXA DE INDICADORES (KPI STRIP - 5 KPIs) */
 
 .kpi-strip {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     background: #ffffff;
@@ -331,6 +384,7 @@ body.modo-tela-cheia main {
 }
 
 .card {
+    position: relative;
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-radius: 12px;
@@ -1076,7 +1130,9 @@ canvas {
 
 @media (max-width: 768px) {
     main {
-        padding: 12px 10px 16px;
+        margin-left: 0;
+        width: 100%;
+        padding: 64px 10px 16px;
     }
 
     .title-orange {
@@ -1157,9 +1213,9 @@ canvas {
 
 @media (max-width: 480px) {
     main {
-        margin-left: 80px;
-        width: calc(100% - 80px);
-        padding: 10px 8px 14px;
+        margin-left: 0;
+        width: 100%;
+        padding: 64px 8px 14px;
     }
 
     .card {
@@ -1203,4 +1259,46 @@ canvas {
     .chart-box-subcard {
         height: 140px;
     }
+}
+
+.kpi-erro-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(2px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    padding: 16px;
+    z-index: 25;
+}
+
+.kpi-erro-icone {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #fee2e2;
+    color: #b91c1c;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 15px;
+}
+
+.kpi-erro-titulo {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #14213d;
+}
+
+.kpi-erro-mensagem {
+    font-size: 11.5px;
+    color: #475569;
+    max-width: 320px;
+    line-height: 1.35;
 }

@@ -95,7 +95,7 @@ html:-webkit-full-screen {
   font-weight: 500;
 }
 
-.btn-gerar-relatorio {
+.btn-instalar-relatorio {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -111,13 +111,18 @@ html:-webkit-full-screen {
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.btn-gerar-relatorio:hover:not(:disabled) {
+.btn-instalar-relatorio:hover:not(:disabled) {
   background: #ffb896;
   transform: translateY(-1px);
 }
 
-.btn-gerar-relatorio:disabled {
+.btn-instalar-relatorio:disabled {
   opacity: 0.6;
+  cursor: wait;
+}
+
+.btn-instalar-relatorio.btn-relatorio-indisponivel:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -502,6 +507,13 @@ html:-webkit-full-screen {
 }
 
 /* Prejuízo Financeiro */
+.kpi-topo-acoes-fin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .pill-comparativo {
   font-size: 11px;
   font-weight: 700;
@@ -1094,8 +1106,7 @@ html:-webkit-full-screen {
   display: none;
 }
 
-.modal-cargos-estilo,
-.modal-relatorio-box {
+.modal-cargos-estilo {
   background: #f2f2f2;
   border-radius: 14px;
   width: 100%;
@@ -1104,11 +1115,6 @@ html:-webkit-full-screen {
   overflow-y: auto;
   padding: 24px 28px;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
-}
-
-.modal-relatorio-box {
-  max-width: 620px;
-  background: #ffffff;
 }
 
 .modal-topo {
@@ -1399,29 +1405,6 @@ html:-webkit-full-screen {
 
 .botao-modal.restaurar:hover {
   background: #203566;
-}
-
-/* Modal Relatório */
-.relatorio-conteudo {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.relatorio-linha {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 13px;
-}
-
-.relatorio-linha strong {
-  color: #14213d;
 }
 
 /* Toast */

@@ -1,8 +1,9 @@
 var express = require("express");
 var router = express.Router();
 var instanciaController = require("../controllers/instanciaController");
+var sessaoDashboard = require("../sessao-dashboard");
 
-router.get(`/listar/:id`, function(req,res) {
+router.get(`/listar/:id`, sessaoDashboard.exigir, function(req,res) {
     instanciaController.listar(req,res)
 })
 

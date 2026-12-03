@@ -129,6 +129,11 @@ body {
 	color: #b90000;
 }
 
+.indisponivel, .indisponivel-texto {
+    background: #e8ebef;
+    color: #596273;
+}
+
 .botao {
 	width: 45px;
 	height: 45px;
