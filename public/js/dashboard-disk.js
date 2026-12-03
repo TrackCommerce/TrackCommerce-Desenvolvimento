@@ -8,110 +8,53 @@ let chartIoIops = null;
 let chartIoLatency = null;
 let periodoAtual = '1h';
 
-const LABELS_POR_PERIODO = {
-  '1h': ['11:15', '11:30', '11:45', '12:00', 'Agora'],
-  '6h': ['06:30', '08:00', '09:30', '11:00', 'Agora'],
-  '24h': ['Ontem 12h', '18:00', '00:00', '06:00', 'Agora'],
-  '7d': ['Dia -6', 'Dia -4', 'Dia -2', 'Ontem', 'Hoje']
-};
+function escapeHtml(texto) {
+  return String(texto == null ? '' : texto)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-const EXTRAS_DISCO_POR_STATUS = {
-  critico: {
-    iowaitPct: 18.6,
-    swapIoMbS: 14.2,
-    dp60Texto: 'dp60 elevado (anomalia)',
-    crescimentoGbDia: 46,
-    diasAteCritico: 0,
-    proximoPico: 'Black Friday (3d)',
-    ultimoEvento: '12:08 · Disco acima do limite crítico (88% ≥ 80%). Chamado aberto no Jira.',
-    ultimoEventoClasse: 'critico',
-    particoes: [
-      { mountpoint: '/ (sistema)', device: '/dev/nvme0n1p1', usadoGb: 465, totalGb: 500 },
-      { mountpoint: '/var/lib/docker', device: '/dev/nvme0n1p2', usadoGb: 365, totalGb: 400 },
-      { mountpoint: '/dados/transacoes', device: '/dev/nvme1n1', usadoGb: 490, totalGb: 600 }
-    ],
-    processos: [
-      { pid: 1042, nome: 'api-gateway', leituraMbS: 18.4, escritaMbS: 52.6 },
-      { pid: 3029, nome: 'node /app/gateway.js', leituraMbS: 34.2, escritaMbS: 21.8 },
-      { pid: 2108, nome: 'redis-server (aof)', leituraMbS: 9.1, escritaMbS: 14.3 },
-      { pid: 847, nome: 'fluent-bit (logs)', leituraMbS: 1.5, escritaMbS: 4.9 },
-      { pid: 5221, nome: 'logger-agent', leituraMbS: 0.8, escritaMbS: 1.4 }
-    ],
-    latencia: {
-      media: [11, 14, 17, 15, 19],
-      p95: [16, 21, 26, 23, 29],
-      leituraAtual: 16,
-      escritaAtual: 22
-    }
-  },
-  atencao: {
-    iowaitPct: 4.2,
-    swapIoMbS: 0.0,
-    dp60Texto: 'dp60 estável',
-    crescimentoGbDia: 18,
-    diasAteCritico: 21,
-    proximoPico: 'Black Friday (3d)',
-    ultimoEvento: '11:45 · Partição / em 82% (acima do limite crítico de 80%).',
-    ultimoEventoClasse: 'atencao',
-    particoes: [
-      { mountpoint: '/ (sistema)', device: '/dev/xvda1', usadoGb: 410, totalGb: 500 },
-      { mountpoint: '/var/lib/docker', device: '/dev/xvdb', usadoGb: 240, totalGb: 400 },
-      { mountpoint: '/dados/transacoes', device: '/dev/xvdc', usadoGb: 160, totalGb: 600 }
-    ],
-    processos: [
-      { pid: 3104, nome: 'mysqld', leituraMbS: 31.5, escritaMbS: 22.0 },
-      { pid: 3029, nome: 'node /app/server.js', leituraMbS: 10.2, escritaMbS: 6.4 },
-      { pid: 4810, nome: 'nginx (access.log)', leituraMbS: 2.8, escritaMbS: 3.9 },
-      { pid: 1847, nome: 'dockerd', leituraMbS: 6.1, escritaMbS: 1.8 },
-      { pid: 5221, nome: 'track-agente.py', leituraMbS: 0.4, escritaMbS: 0.3 }
-    ],
-    latencia: {
-      media: [5, 6, 8, 7, 9],
-      p95: [7, 9, 12, 10, 12],
-      leituraAtual: 7,
-      escritaAtual: 11
-    }
-  },
-  estavel: {
-    iowaitPct: 1.1,
-    swapIoMbS: 0.0,
-    dp60Texto: 'dp60 estável',
-    crescimentoGbDia: 6,
-    diasAteCritico: 90,
-    proximoPico: 'Black Friday (3d)',
-    ultimoEvento: 'Sem ocorrências críticas de disco nas últimas 24h.',
-    ultimoEventoClasse: 'normal',
-    particoes: [
-      { mountpoint: '/ (sistema)', device: '/dev/nvme0n1p1', usadoGb: 250, totalGb: 500 },
-      { mountpoint: '/var/lib/docker', device: '/dev/nvme0n1p2', usadoGb: 180, totalGb: 400 },
-      { mountpoint: '/dados/transacoes', device: '/dev/nvme1n1', usadoGb: 140, totalGb: 600 }
-    ],
-    processos: [
-      { pid: 1102, nome: 'checkout-api', leituraMbS: 12.0, escritaMbS: 8.5 },
-      { pid: 2045, nome: 'payment-worker', leituraMbS: 8.4, escritaMbS: 6.2 },
-      { pid: 3310, nome: 'cart-session', leituraMbS: 5.1, escritaMbS: 4.0 },
-      { pid: 844, nome: 'nginx', leituraMbS: 2.3, escritaMbS: 1.9 },
-      { pid: 5221, nome: 'systemd-journal', leituraMbS: 0.5, escritaMbS: 0.8 }
-    ],
-    latencia: {
-      media: [2, 3, 3, 2, 3],
-      p95: [3, 4, 4, 3, 4],
-      leituraAtual: 2,
-      escritaAtual: 4
-    }
+function definirErroCard(elemento, mensagem) {
+  if (!elemento) return;
+  let overlay = elemento.querySelector('.kpi-erro-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.className = 'kpi-erro-overlay';
+    overlay.setAttribute('role', 'alert');
+    elemento.appendChild(overlay);
   }
-};
+  overlay.innerHTML = `
+    <span class="kpi-erro-icone" aria-hidden="true">!</span>
+    <strong class="kpi-erro-titulo">Indicador indisponível</strong>
+    <p class="kpi-erro-mensagem">${escapeHtml(mensagem || 'Não foi possível carregar os dados de disco.')}</p>
+  `;
+}
 
-function escalarSerieParaPeriodo(serie, periodo) {
-  if (!Array.isArray(serie) || serie.length === 0) return [];
-  const fatores = {
-    '1h': [1, 1, 1, 1, 1],
-    '6h': [0.88, 0.92, 0.96, 0.98, 1],
-    '24h': [0.76, 0.84, 0.80, 0.94, 1],
-    '7d': [0.68, 0.75, 0.82, 0.91, 1]
-  };
-  const mults = fatores[periodo] || fatores['1h'];
-  return serie.map((v, i) => Number((v * (mults[i] ?? 1)).toFixed(1)));
+function limparErroCard(elemento) {
+  if (!elemento) return;
+  const overlay = elemento.querySelector('.kpi-erro-overlay');
+  if (overlay) overlay.remove();
+}
+
+function exibirErroDashboardDisco(mensagem) {
+  const alvos = [
+    document.querySelector('.kpi-strip'),
+    ...document.querySelectorAll('.row-top .card'),
+    document.querySelector('.card-performance')
+  ];
+  alvos.forEach((el) => definirErroCard(el, mensagem));
+}
+
+function limparErrosDashboardDisco() {
+  const alvos = [
+    document.querySelector('.kpi-strip'),
+    ...document.querySelectorAll('.row-top .card'),
+    document.querySelector('.card-performance')
+  ];
+  alvos.forEach((el) => limparErroCard(el));
 }
 
 function criarGraficoUsoDisco(idCanvas, labels, dados) {
@@ -366,10 +309,20 @@ function renderizarProcessosDisco(processos) {
   }).join('');
 }
 
+function redimensionarGraficos() {
+  setTimeout(() => {
+    [chartUsoDisco, chartIoBytes, chartIoIops, chartIoLatency].forEach((grafico) => {
+      if (grafico && typeof grafico.resize === 'function') {
+        grafico.resize();
+      }
+    });
+  }, 60);
+}
+
 function configurarBotaoTelaCheia() {
   const btn = document.getElementById('btn-tela-cheia');
-  const dashboardMain = document.querySelector('main');
-  if (!btn || !dashboardMain) return;
+  const raizTelaCheia = document.documentElement;
+  if (!btn || !raizTelaCheia) return;
 
   function obterElementoFullscreen() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -384,12 +337,11 @@ function configurarBotaoTelaCheia() {
     btn.textContent = ativo ? 'Sair da tela cheia' : 'Tela cheia';
     btn.setAttribute('aria-pressed', String(ativo));
     btn.classList.toggle('is-fullscreen', ativo);
+    redimensionarGraficos();
   }
 
-  btn.addEventListener('click', async () => {
-    const fullscreenAtual = obterElementoFullscreen();
-
-    if (fullscreenAtual) {
+  async function sairTelaCheia() {
+    if (obterElementoFullscreen()) {
       try {
         if (document.exitFullscreen) {
           await document.exitFullscreen();
@@ -399,30 +351,31 @@ function configurarBotaoTelaCheia() {
       } catch (erro) {
         console.warn('Erro ao sair da tela cheia:', erro);
       }
-      document.body.classList.remove('modo-tela-cheia');
-      sincronizarEstado();
-      return;
     }
+    document.body.classList.remove('modo-tela-cheia');
+    sincronizarEstado();
+  }
 
-    if (document.body.classList.contains('modo-tela-cheia')) {
-      document.body.classList.remove('modo-tela-cheia');
-      sincronizarEstado();
-      return;
-    }
-
+  async function entrarTelaCheia() {
+    document.body.classList.add('modo-tela-cheia');
     try {
-      if (dashboardMain.requestFullscreen) {
-        await dashboardMain.requestFullscreen();
-      } else if (dashboardMain.webkitRequestFullscreen) {
-        dashboardMain.webkitRequestFullscreen();
-      } else {
-        document.body.classList.add('modo-tela-cheia');
+      if (raizTelaCheia.requestFullscreen) {
+        await raizTelaCheia.requestFullscreen();
+      } else if (raizTelaCheia.webkitRequestFullscreen) {
+        raizTelaCheia.webkitRequestFullscreen();
       }
     } catch (erro) {
-      document.body.classList.add('modo-tela-cheia');
+      console.warn('Fallback para modo tela cheia sem API nativa:', erro);
     }
-
     sincronizarEstado();
+  }
+
+  btn.addEventListener('click', () => {
+    if (estaEmTelaCheia()) {
+      sairTelaCheia();
+    } else {
+      entrarTelaCheia();
+    }
   });
 
   document.addEventListener('fullscreenchange', () => {
@@ -440,11 +393,16 @@ function configurarBotaoTelaCheia() {
   });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'F11' && estaEmTelaCheia()) {
+      e.preventDefault();
+      sairTelaCheia();
+      return;
+    }
+
     const overlay = document.getElementById('menu-overlay');
     const modalFechado = !overlay || overlay.hidden;
     if (e.key === 'Escape' && document.body.classList.contains('modo-tela-cheia') && modalFechado) {
-      document.body.classList.remove('modo-tela-cheia');
-      sincronizarEstado();
+      sairTelaCheia();
     }
   });
 
@@ -460,52 +418,6 @@ const num = (v, fallback = 0) => (v != null && Number.isFinite(Number(v)) ? Numb
 const arred = (v, casas = 1) => Number(num(v).toFixed(casas));
 const serieOu = (arr, fallback) => (Array.isArray(arr) && arr.length ? arr : [fallback]);
 
-function mockComoApi(periodo) {
-  const servidor = typeof obterServidorAtual === 'function' ? obterServidorAtual() : window.DADOS_MOCKADOS?.atencao;
-  const status = servidor?.status || 'atencao';
-  const d = servidor?.disco || {
-    usoAtual: '54%', totalGb: '1500 GB', usadosGb: '810 GB', evolucao: [42, 45, 48, 51, 54],
-    ioBytes: { read: [30, 42, 60, 51, 55], write: [25, 33, 40, 35, 35] },
-    ioIops: { read: [40, 52, 65, 58, 70], write: [30, 42, 55, 48, 60] }
-  };
-  const ex = EXTRAS_DISCO_POR_STATUS[status] || EXTRAS_DISCO_POR_STATUS.atencao;
-  const totalGb = parseFloat(d.totalGb) || 1500;
-  const usadoGb = parseFloat(d.usadosGb) || 810;
-  const s = {
-    labels: LABELS_POR_PERIODO[periodo] || LABELS_POR_PERIODO['1h'],
-    uso_percent: escalarSerieParaPeriodo(d.evolucao, periodo),
-    leitura_mb_s: escalarSerieParaPeriodo(d.ioBytes.read, periodo),
-    escrita_mb_s: escalarSerieParaPeriodo(d.ioBytes.write, periodo),
-    iops_leitura: escalarSerieParaPeriodo(d.ioIops.read, periodo).map(Math.round),
-    iops_escrita: escalarSerieParaPeriodo(d.ioIops.write, periodo).map(Math.round),
-    latencia_media_ms: escalarSerieParaPeriodo(ex.latencia.media, periodo),
-    latencia_p95_ms: escalarSerieParaPeriodo(ex.latencia.p95, periodo)
-  };
-  const totIops = (s.iops_leitura.at(-1) || 0) + (s.iops_escrita.at(-1) || 0);
-  const totMb = (s.leitura_mb_s.at(-1) || 0) + (s.escrita_mb_s.at(-1) || 0);
-
-  return {
-    instancia: { nome: servidor?.nome || 'Servidor de Banco de Dados', identificador: servidor?.identificador || '' },
-    limites: { armazenamento: { moderado: 70, critico: 80 } },
-    iowait_pct: ex.iowaitPct,
-    swap: { sin_mb_s: ex.swapIoMbS, sout_mb_s: 0 },
-    series: s,
-    _mockInfo: { evento: ex.ultimoEvento, classe: ex.ultimoEventoClasse, dp60: ex.dp60Texto, pico: ex.proximoPico },
-    disco: {
-      atual: {
-        uso_percent: parseInt(d.usoAtual, 10) || 0, total_gb: totalGb, usado_gb: usadoGb, livre_gb: totalGb - usadoGb,
-        leitura_mb_s: s.leitura_mb_s.at(-1) || 0, escrita_mb_s: s.escrita_mb_s.at(-1) || 0,
-        iops: { leitura: s.iops_leitura.at(-1) || 0, escrita: s.iops_escrita.at(-1) || 0 },
-        latencia_ms: { leitura: ex.latencia.leituraAtual, escrita: ex.latencia.escritaAtual, media: s.latencia_media_ms.at(-1) || 0, p95: s.latencia_p95_ms.at(-1) || 0 },
-        kb_por_op: totIops > 0 ? Math.round((totMb * 1024) / totIops) : 0
-      },
-      particoes: ex.particoes,
-      processos_top5: ex.processos,
-      previsao: { crescimento_gb_dia: ex.crescimentoGbDia, dias_ate_critico: ex.diasAteCritico }
-    }
-  };
-}
-
 function atualizarBadgeTopbar(nome, identificador, status) {
   const badge = document.getElementById('servidor-monitorado-badge');
   if (!badge) return;
@@ -516,6 +428,7 @@ function atualizarBadgeTopbar(nome, identificador, status) {
 }
 
 function aplicarDashboardDisco(dados) {
+  limparErrosDashboardDisco();
   const disco = dados.disco || {};
   const atual = disco.atual || {};
   const iops = atual.iops || {};
@@ -660,22 +573,25 @@ async function carregarDashboardDisco(periodo) {
     || sessionStorage.getItem('SERVIDOR_SELECIONADO_IDENTIFICADOR')
     || '';
 
-  if (identificador) {
-    try {
-      const url = `/api/dashboard/disco?identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}`;
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const dados = await resp.json();
-      if (reqId !== requisicaoAtual) return;
-      aplicarDashboardDisco(dados);
-      return;
-    } catch (erro) {
-      console.warn('API de disco indisponível, usando fallback mockado:', erro.message);
-    }
+  if (!identificador) {
+    exibirErroDashboardDisco('Instância não identificada na sessão. Selecione um servidor para visualizar as métricas de disco.');
+    return;
   }
 
-  if (reqId === requisicaoAtual) {
-    aplicarDashboardDisco(mockComoApi(periodoAtual));
+  try {
+    const url = `/api/dashboard/disco?identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}`;
+    const resp = await fetch(url);
+    const payload = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      throw new Error((payload && payload.erro) || `Erro ao consultar dados de disco (HTTP ${resp.status}).`);
+    }
+    if (reqId !== requisicaoAtual) return;
+    aplicarDashboardDisco(payload);
+  } catch (erro) {
+    console.error('[dashboard-disk] Falha ao carregar métricas de disco:', erro);
+    if (reqId === requisicaoAtual) {
+      exibirErroDashboardDisco(erro.message || 'Falha de comunicação com o servidor.');
+    }
   }
 }
 
