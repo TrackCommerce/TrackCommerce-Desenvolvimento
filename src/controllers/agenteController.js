@@ -39,10 +39,16 @@ async function baixar(req, res) {
         }
 
         var apiBaseUrl = process.env.AGENT_API_URL || `${req.protocol}://${req.get("host")}`;
+        var awsBucketBronze = (process.env.AWS_BUCKET_BRONZE || "").trim();
+        var awsRegion = (process.env.AWS_REGION || "us-east-1").trim();
+        var awsEnviar = awsBucketBronze ? "True" : "False";
         var template = await fs.readFile(path.join(__dirname, "../agente/script-escrita.py"), "utf8");
         var agente = template
             .replace('"__TRACKCOMMERCE_TOKEN__"', JSON.stringify(empresa.token_instalacao))
-            .replace('"__TRACKCOMMERCE_API_URL__"', JSON.stringify(apiBaseUrl.replace(/\/$/, "")));
+            .replace('"__TRACKCOMMERCE_API_URL__"', JSON.stringify(apiBaseUrl.replace(/\/$/, "")))
+            .replace('"__TRACKCOMMERCE_AWS_BUCKET_BRONZE__"', JSON.stringify(awsBucketBronze))
+            .replace('"__TRACKCOMMERCE_AWS_REGION__"', JSON.stringify(awsRegion))
+            .replace('"__TRACKCOMMERCE_AWS_ENVIAR__"', JSON.stringify(awsEnviar));
 
         res.set("Cache-Control", "no-store");
         res.attachment("trackcommerce-agente.py");
