@@ -1,13 +1,13 @@
 const CORES_NUCLEOS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#0284c7', '#e54d15'];
-const INTERVALO_ATUALIZACAO_MS = 30000;
+const INTERVALO_ATUALIZACAO_MS = 180000;
 const TITULO_PERIODO = {
-    '30m': 'USO DE CPU · ÚLTIMOS 30 MIN',
-    '1h': 'USO DE CPU · ÚLTIMA 1 HORA',
-    '6h': 'USO DE CPU · ÚLTIMAS 6 HORAS',
-    '24h': 'USO DE CPU · ÚLTIMAS 24 HORAS'
+    '1h': 'Uso de CPU · última 1h',
+    '6h': 'Uso de CPU · últimas 6h',
+    '24h': 'Uso de CPU · últimas 24h',
+    '7d': 'Uso de CPU · últimos 7 dias'
 };
 
-let periodoAtual = '30m';
+let periodoAtual = '1h';
 let pidSelecionado = null;
 let payloadAtual = null;
 let graficosAtivos = [];
@@ -58,6 +58,17 @@ function obterIdentificadorInstancia() {
     return sessionStorage.getItem('SERVIDOR_SELECIONADO_IDENTIFICADOR') || '';
 }
 
+function atualizarBadgeTopbar(nome, identificador, status) {
+    const badge = document.getElementById('servidor-monitorado-badge');
+    if (!badge) return;
+    badge.classList.remove('critico', 'atencao', 'estavel', 'indisponivel');
+    badge.classList.add(status);
+    const elNome = document.getElementById('servidor-monitorado-nome');
+    const elId = document.getElementById('servidor-monitorado-id');
+    if (elNome) elNome.textContent = nome;
+    if (elId) elId.textContent = identificador ? `• ${identificador}` : '';
+}
+
 function exibirErro(mensagem) {
     const el = document.getElementById('cpu-erro-banner');
     if (!el) return;
@@ -68,6 +79,7 @@ function exibirErro(mensagem) {
     }
     el.textContent = mensagem;
     el.hidden = false;
+    atualizarBadgeTopbar('Sem conexão Gold', '', 'indisponivel');
 }
 
 function destruirGraficos() {
@@ -110,8 +122,7 @@ function alinharSerieProcesso(timestampsServidor, historicoProcesso) {
     });
 }
 
-function criarOpcoesLinha(labels, maximoY, emPorcentagem = false) {
-    const fonteGrande = window.innerWidth >= 1700;
+function criarOpcoesLinha(maximoY, emPorcentagem = false) {
     return {
         responsive: true,
         maintainAspectRatio: false,
@@ -134,8 +145,8 @@ function criarOpcoesLinha(labels, maximoY, emPorcentagem = false) {
                 ticks: {
                     autoSkip: true,
                     maxTicksLimit: 6,
-                    color: '#6b7486',
-                    font: { family: 'Outfit', size: fonteGrande ? 13 : 11 }
+                    color: '#64748b',
+                    font: { family: 'Outfit', size: 10.5 }
                 }
             },
             y: {
@@ -143,12 +154,12 @@ function criarOpcoesLinha(labels, maximoY, emPorcentagem = false) {
                 suggestedMax: maximoY,
                 max: emPorcentagem ? 100 : undefined,
                 border: { display: false },
-                grid: { color: '#e6e9ef' },
+                grid: { color: '#e2e8f0' },
                 ticks: {
                     stepSize: emPorcentagem ? 25 : undefined,
                     precision: emPorcentagem ? undefined : 0,
-                    color: '#6b7486',
-                    font: { family: 'Outfit', size: fonteGrande ? 12 : 10 },
+                    color: '#64748b',
+                    font: { family: 'Outfit', size: 10 },
                     callback: (v) => (emPorcentagem ? `${v}%` : v)
                 }
             }
@@ -161,7 +172,7 @@ function renderizarNucleos(nucleos) {
     if (!container) return;
 
     if (!Array.isArray(nucleos) || nucleos.length === 0) {
-        container.innerHTML = '<p class="metric-context">Distribuição por núcleo lógico indisponível nesta coleta.</p>';
+        container.innerHTML = '<p class="card-subtitle">Distribuição por núcleo lógico indisponível nesta coleta.</p>';
         return;
     }
 
@@ -199,8 +210,8 @@ function renderizarGraficos(dados, processoSelecionado) {
         {
             label: 'Servidor',
             data: serieServidor,
-            borderColor: desatualizado ? '#6b7486' : '#e54d15',
-            backgroundColor: desatualizado ? '#6b7486' : '#e54d15',
+            borderColor: desatualizado ? '#64748b' : '#e54d15',
+            backgroundColor: desatualizado ? '#64748b' : '#e54d15',
             borderWidth: 2,
             pointRadius: 0,
             pointHoverRadius: 4,
@@ -209,7 +220,7 @@ function renderizarGraficos(dados, processoSelecionado) {
         }
     ];
 
-    if (processoSelecionado) {
+    if (processoSelecionado && periodoAtual !== '7d') {
         datasetsCpu.push({
             label: processoSelecionado.nome,
             data: alinharSerieProcesso(timestamps, processoSelecionado.historico),
@@ -239,11 +250,10 @@ function renderizarGraficos(dados, processoSelecionado) {
         graficosAtivos.push(new Chart(canvasCpu, {
             type: 'line',
             data: { labels, datasets: datasetsCpu },
-            options: criarOpcoesLinha(labels, 100, true)
+            options: criarOpcoesLinha(100, true)
         }));
     }
 
-    // Fila de CPU
     const serieFila = Array.isArray(series.cpu_fila) ? series.cpu_fila : [];
     const temFila = serieFila.some((v) => v !== null && v !== undefined && Number.isFinite(Number(v)));
     const canvasFila = document.getElementById('grafico-fila-cpu');
@@ -253,12 +263,12 @@ function renderizarGraficos(dados, processoSelecionado) {
         canvasFila.hidden = !temFila;
         elFilaVazia.hidden = temFila;
         if (temFila) {
-            const opcoesFila = criarOpcoesLinha(labels, 6, false);
+            const opcoesFila = criarOpcoesLinha(6, false);
             opcoesFila.scales.y.title = {
                 display: true,
                 text: 'Threads aguardando CPU',
-                font: { size: window.innerWidth >= 1700 ? 13 : 11 },
-                color: '#6b7486'
+                font: { size: 10.5 },
+                color: '#64748b'
             };
             graficosAtivos.push(new Chart(canvasFila, {
                 type: 'line',
@@ -281,7 +291,6 @@ function renderizarGraficos(dados, processoSelecionado) {
         }
     }
 
-    // Rosca "Quem consome a CPU"
     const totalUso = Math.max(0, Math.min(100, Number(dados.cpu?.atual?.uso_percent) || 0));
     const procCpuBruto = processoSelecionado ? Number(processoSelecionado.cpu_percent) || 0 : 0;
     const parcelaSelecionado = Math.min(totalUso, Math.max(0, Number(procCpuBruto.toFixed(1))));
@@ -291,7 +300,7 @@ function renderizarGraficos(dados, processoSelecionado) {
     const nomeParcela = processoSelecionado ? processoSelecionado.nome : 'Uso do servidor';
     const labelsRosca = [nomeParcela, 'Demais consumos', 'Capacidade livre'];
     const valoresRosca = [parcelaSelecionado, demaisConsumos, capacidadeLivre];
-    const coresRosca = ['#0284c7', '#e54d15', '#e6e9ef'];
+    const coresRosca = ['#0284c7', '#e54d15', '#e2e8f0'];
 
     const canvasDist = document.getElementById('grafico-distribuicao');
     if (canvasDist) {
@@ -332,9 +341,9 @@ function renderizarGraficos(dados, processoSelecionado) {
     if (elContextoDist) {
         if (processoSelecionado && totalUso > 0) {
             const participacao = (parcelaSelecionado / totalUso) * 100;
-            elContextoDist.textContent = `${desatualizado ? 'Última amostra: ' : ''}${processoSelecionado.nome} responde por ${formatarPorcentagem(participacao)} da CPU em uso. Percentuais da legenda: capacidade total.`;
+            elContextoDist.textContent = `${desatualizado ? 'Última amostra: ' : ''}${processoSelecionado.nome} responde por ${formatarPorcentagem(participacao)} da CPU em uso.`;
         } else {
-            elContextoDist.textContent = 'Percentuais calculados sobre 100% da capacidade total das CPUs lógicas.';
+            elContextoDist.textContent = 'Parcela sobre 100% da capacidade total';
         }
     }
 }
@@ -355,12 +364,13 @@ function renderizarDashboardCpu(dados) {
     const atencao = !desatualizado && usoValido && !critico && usoAtual >= limites.moderado;
 
     document.body.classList.toggle('stale-data', desatualizado);
-    document.body.classList.toggle('high-data', atencao);
-    document.body.classList.toggle('crit-data', critico);
 
     const nomeServidor = inst.nome || maquina.hostname || maquina.nome || 'Servidor';
+    const statusBadge = desatualizado ? 'indisponivel' : (critico ? 'critico' : (atencao ? 'atencao' : 'estavel'));
+    atualizarBadgeTopbar(nomeServidor, inst.identificador || '', statusBadge);
+
     const nucleosQtd = cpuAtual.nucleos_logicos || (Array.isArray(cpuAtual.por_nucleo) ? cpuAtual.por_nucleo.length : null);
-    const nucleosTxt = nucleosQtd ? `${nucleosQtd} CPUs lógicas` : 'CPUs não informadas';
+    const nucleosTxt = nucleosQtd ? `${nucleosQtd} vCPUs` : 'vCPUs não informadas';
 
     const elEyebrow = document.getElementById('cpu-servidor-eyebrow');
     if (elEyebrow) elEyebrow.textContent = `TrackCommerce · ${nomeServidor}`;
@@ -369,16 +379,37 @@ function renderizarDashboardCpu(dados) {
     if (elSampleInfo) {
         elSampleInfo.classList.toggle('stale', desatualizado);
         elSampleInfo.textContent = desatualizado
-            ? `· ${nucleosTxt} · última leitura em ${maquina.ultimo_registro || '--'} · estado atual desatualizado`
-            : `· ${nucleosTxt} · limites BD: ${limites.moderado}% atenção / ${limites.critico}% crítico · dados Gold`;
+            ? `· ${nucleosTxt} · última amostra em ${maquina.ultimo_registro || '--'} · dados desatualizados`
+            : `· ${nucleosTxt} · Limites BD: ${limites.moderado}% atenção / ${limites.critico}% crítico`;
     }
 
-    document.getElementById('cpu-chart-title').textContent = TITULO_PERIODO[periodoAtual] || 'USO DE CPU';
-    document.getElementById('high-limit-label').textContent = `CPU ACIMA DE ${limites.critico}%`;
+    document.getElementById('cpu-chart-title').textContent = TITULO_PERIODO[periodoAtual] || 'Uso de CPU';
+    document.getElementById('cpu-janela-badge').textContent = `Janela: ${periodoAtual}`;
+    document.getElementById('cpu-nucleos-badge').textContent = nucleosTxt;
+    document.getElementById('high-limit-label').textContent = `Tempo acima de ${limites.critico}%`;
 
-    document.getElementById('server-status').textContent = desatualizado
-        ? 'Sem dados atuais'
-        : (critico ? 'Saturação de CPU' : (atencao ? 'CPU em atenção' : 'Sem pressão de CPU'));
+    const elStatus = document.getElementById('server-status');
+    const elStatusSub = document.getElementById('server-status-sub');
+    if (elStatus) {
+        elStatus.classList.remove('status-normal', 'status-atencao', 'status-critico', 'status-indisponivel');
+        if (desatualizado) {
+            elStatus.textContent = 'Sem dados atuais';
+            elStatus.classList.add('status-indisponivel');
+            if (elStatusSub) elStatusSub.textContent = 'Coleta ausente na janela recente';
+        } else if (critico) {
+            elStatus.textContent = 'Saturação de CPU';
+            elStatus.classList.add('status-critico');
+            if (elStatusSub) elStatusSub.textContent = `Acima do crítico (${limites.critico}%)`;
+        } else if (atencao) {
+            elStatus.textContent = 'CPU em atenção';
+            elStatus.classList.add('status-atencao');
+            if (elStatusSub) elStatusSub.textContent = `Entre ${limites.moderado}% e ${limites.critico}%`;
+        } else {
+            elStatus.textContent = 'Sem pressão de CPU';
+            elStatus.classList.add('status-normal');
+            if (elStatusSub) elStatusSub.textContent = `Abaixo dos limites (${limites.moderado}% / ${limites.critico}%)`;
+        }
+    }
 
     document.getElementById('high-duration').textContent = desatualizado
         ? 'Indisponível'
@@ -386,29 +417,36 @@ function renderizarDashboardCpu(dados) {
 
     const maior = processos[0];
     document.getElementById('top-consumer').textContent = maior
-        ? `${maior.nome} · ${formatarPorcentagem(maior.cpu_percent)}${desatualizado ? ' (último)' : ''}`
+        ? `${maior.nome} · ${formatarPorcentagem(maior.cpu_percent)}`
         : 'Indisponível';
+    document.getElementById('top-consumer-sub').textContent = maior
+        ? `PID ${maior.pid}${desatualizado ? ' · última leitura' : ''}`
+        : 'Sem processos na coleta';
 
     document.getElementById('sample-age').textContent = formatarIdadeAmostra(op.idade_amostra_segundos, maquina.ultimo_registro);
-    document.getElementById('cpu-uso-atual').textContent = usoValido ? formatarPorcentagem(usoAtual) : '--%';
+    document.getElementById('sample-age-sub').textContent = maquina.data_referencia ? `Ref.: ${maquina.data_referencia}` : 'Bucket Gold';
 
+    document.getElementById('cpu-uso-atual').textContent = usoValido ? formatarPorcentagem(usoAtual) : '--%';
     const elSubLabel = document.querySelector('.valor-destaque .sub-label');
-    if (elSubLabel) elSubLabel.textContent = desatualizado ? 'ÚLTIMA LEITURA' : 'USO DO SERVIDOR';
+    if (elSubLabel) elSubLabel.textContent = desatualizado ? 'Última leitura' : 'Uso do servidor';
 
     document.getElementById('cpu-context').textContent = desatualizado
-        ? 'Amostra antiga no Bucket Gold. Verifique o coletor antes de tomar decisão operacional.'
+        ? 'Amostra antiga no Bucket Gold. Verifique a coleta antes de tomar decisão.'
         : (critico || atencao
-            ? `Uso acima de ${limites.moderado}% (referência crítica ${limites.critico}%). Compare a evolução do processo selecionado com o total do servidor.`
-            : `Uso abaixo da referência crítica (${limites.critico}%). Sem pressão de CPU na última amostra.`);
+            ? `Uso acima de ${limites.moderado}% · compare o processo selecionado com o total do servidor.`
+            : `Uso dentro da normalidade (< ${limites.moderado}%).`);
 
     const filaAtual = cpuAtual.fila_threads;
+    const elFilaBadge = document.getElementById('cpu-fila-badge');
     if (filaAtual === null || filaAtual === undefined) {
         document.getElementById('queue-context').textContent = 'Fila de CPU indisponível para este sistema ou coleta.';
+        if (elFilaBadge) elFilaBadge.textContent = 'Indisponível';
     } else {
         const porCore = nucleosQtd ? formatarNumeroBr(Number(filaAtual) / Number(nucleosQtd)) : '--';
         document.getElementById('queue-context').textContent = desatualizado
-            ? `Última leitura: ${filaAtual} threads em fila. Fila atual desconhecida.`
+            ? `Última leitura: ${filaAtual} threads em fila · estado atual desconhecido.`
             : `${filaAtual} threads prontas aguardando CPU · ${porCore} por CPU lógica.`;
+        if (elFilaBadge) elFilaBadge.textContent = `${filaAtual} em fila`;
     }
 
     let selecionado = processos.find((p) => String(p.pid) === String(pidSelecionado)) || processos[0] || null;
@@ -416,7 +454,9 @@ function renderizarDashboardCpu(dados) {
         pidSelecionado = selecionado.pid;
     }
 
-    document.getElementById('selected-legend').textContent = selecionado ? selecionado.nome : 'Sem processo selecionado';
+    document.getElementById('selected-legend').textContent = selecionado
+        ? (periodoAtual === '7d' ? `${selecionado.nome} (série diária indisponível em 7d)` : selecionado.nome)
+        : 'Sem processo selecionado';
 
     const tbody = document.getElementById('tabela-processos-cpu');
     if (tbody) {
@@ -480,7 +520,7 @@ function renderizarDashboardCpu(dados) {
     renderizarGraficos(dados, selecionado);
 }
 
-async function carregarDashboardCpu(periodo, { forcar = false } = {}) {
+async function carregarDashboardCpu(periodo) {
     periodoAtual = periodo || periodoAtual;
     const reqId = ++requisicaoAtual;
     const identificador = obterIdentificadorInstancia();
@@ -491,7 +531,7 @@ async function carregarDashboardCpu(periodo, { forcar = false } = {}) {
     }
 
     try {
-        const query = `identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}${forcar ? '&atualizar=1' : ''}`;
+        const query = `identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}`;
         const resp = await fetch(`/api/dashboard/cpu?${query}`, { cache: 'no-store' });
         const payload = await resp.json().catch(() => null);
         if (!resp.ok) {
@@ -532,12 +572,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const btnAtualizar = document.getElementById('btn-atualizar');
-    if (btnAtualizar) {
-        btnAtualizar.addEventListener('click', () => carregarDashboardCpu(periodoAtual, { forcar: true }));
-    }
-
-    carregarDashboardCpu(periodoAtual);
+    carregarDashboardCpu('1h');
     setInterval(() => carregarDashboardCpu(periodoAtual), INTERVALO_ATUALIZACAO_MS);
 
     if (typeof configurarBotaoTelaCheia === 'function') {

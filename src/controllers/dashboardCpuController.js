@@ -17,12 +17,12 @@ var cacheLeitura = new Map();
 var clienteS3Cache = null;
 
 var PERIODOS_MS = {
-    "30m": 30 * 60 * 1000,
     "1h": 60 * 60 * 1000,
     "6h": 6 * 60 * 60 * 1000,
     "24h": 24 * 60 * 60 * 1000
 };
-var JANELAS_15M_POR_PERIODO = { "30m": 2, "1h": 4, "6h": 24, "24h": 96 };
+var PERIODOS_VALIDOS = ["1h", "6h", "24h", "7d"];
+var JANELAS_15M_POR_PERIODO = { "1h": 4, "6h": 24, "24h": 96 };
 
 var normalizarId = (v) => (typeof v === "string" ? v.trim().toLowerCase().replace(/[-_]/g, "") : "");
 var nomeSeguro = (v) => String(v || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
@@ -142,6 +142,45 @@ function reamostrarPontos(lista, maxPontos) {
     return saida;
 }
 
+function mediaNumerica(lista, col) {
+    var nums = lista
+        .map((r) => (r[col] == null || r[col] === "" ? NaN : Number(r[col])))
+        .filter(Number.isFinite);
+    if (!nums.length) return null;
+    return Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2));
+}
+
+async function montarSeries7Dias(prefixoGold, dataRef, opcoes) {
+    var base = dataRef ? new Date(`${dataRef}T12:00:00Z`) : new Date();
+    var datas = Array.from({ length: 7 }, (_, i) => {
+        var d = new Date(base);
+        d.setUTCDate(base.getUTCDate() - (6 - i));
+        return d.toISOString().slice(0, 10);
+    });
+    var docs = await Promise.all(datas.map((d) => lerJsonGold(`${prefixoGold}/historico/${d}.json`, opcoes).catch(() => null)));
+
+    var dias = docs.reduce((acc, doc, i) => {
+        var hist = doc && doc.cpu && doc.cpu.historico;
+        if (!Array.isArray(hist) || !hist.length) return acc;
+        acc.push({
+            timestamp: datas[i],
+            cpu_percent: mediaNumerica(hist, "cpu_percent"),
+            cpu_fila: mediaNumerica(hist, "cpu_fila")
+        });
+        return acc;
+    }, []);
+
+    var labels = dias.map((r) => `${r.timestamp.slice(8, 10)}/${r.timestamp.slice(5, 7)}`);
+    if (labels.length > 0) labels[labels.length - 1] = "Hoje";
+
+    return {
+        labels: labels,
+        timestamps: dias.map((r) => r.timestamp),
+        cpu_percent: dias.map((r) => r.cpu_percent),
+        cpu_fila: dias.map((r) => r.cpu_fila)
+    };
+}
+
 function montarSeriesCpu(periodo, histDoc, dashDoc) {
     var histBruto = Array.isArray(histDoc && histDoc.cpu && histDoc.cpu.historico) ? histDoc.cpu.historico : [];
     var janelas15m = Array.isArray(dashDoc && dashDoc.janelas_15m && dashDoc.janelas_15m.historico_15m)
@@ -214,14 +253,14 @@ function normalizarProcessosCpu(processosBrutos, nucleosLogicos) {
 
 async function obterDadosCpu(req, res) {
     var idNorm = normalizarId(req.query.identificador);
-    var periodo = String(req.query.periodo || "30m").toLowerCase();
+    var periodo = String(req.query.periodo || "1h").toLowerCase();
     var forcarAtualizacao = Boolean(req.query && (req.query.atualizar === "1" || req.query.atualizar === "true"));
 
     if (!idNorm || idNorm.length > 255) {
         return res.status(400).json({ erro: "Informe um identificador de instância válido." });
     }
-    if (!Object.prototype.hasOwnProperty.call(PERIODOS_MS, periodo)) {
-        return res.status(400).json({ erro: "Período inválido. Use 30m, 1h, 6h ou 24h." });
+    if (!PERIODOS_VALIDOS.includes(periodo)) {
+        return res.status(400).json({ erro: "Período inválido. Use 1h, 6h, 24h ou 7d." });
     }
 
     try {
@@ -260,6 +299,10 @@ async function obterDadosCpu(req, res) {
             cpuAtual.nucleos_logicos
         );
 
+        var series = periodo === "7d"
+            ? await montarSeries7Dias(prefixoGold, dataRef, { forcarAtualizacao: forcarAtualizacao })
+            : montarSeriesCpu(periodo, histDoc, dash);
+
         return res.status(200).json({
             instancia: {
                 id_instancia: inst.id_instancia,
@@ -281,7 +324,7 @@ async function obterDadosCpu(req, res) {
                 desatualizado: desatualizado,
                 tempo_acima_limite_min: tempoAcimaLimiteMin
             },
-            series: montarSeriesCpu(periodo, histDoc, dash)
+            series: series
         });
     } catch (erro) {
         console.error("Erro ao consultar dados de CPU:", erro);

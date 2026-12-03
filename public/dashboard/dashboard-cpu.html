@@ -65,53 +65,80 @@
 	</aside>
 
 	<main>
-		<header class="topbar">
-			<div class="topbar-heading">
-				<div class="topbar-eyebrow-row">
-					<span class="topbar-eyebrow" id="cpu-servidor-eyebrow">TrackCommerce · Carregando instância...</span>
-					<span class="sample-info" id="sample-info"></span>
+		<div class="header-block">
+			<header class="topbar">
+				<div class="topbar-heading">
+					<div class="topbar-eyebrow-row">
+						<span class="topbar-eyebrow" id="cpu-servidor-eyebrow">TrackCommerce · Carregando instância...</span>
+						<span class="page-meta" id="sample-info"></span>
+					</div>
+					<div class="title-row">
+						<h1 class="title-orange">Dashboard CPU</h1>
+						<span class="server-pill" id="servidor-monitorado-badge" title="Instância monitorada">
+							<i class="server-pill-dot"></i>
+							<strong id="servidor-monitorado-nome">Servidor</strong>
+							<small id="servidor-monitorado-id"></small>
+						</span>
+					</div>
 				</div>
-				<h1 class="title-orange">Dashboard CPU</h1>
-			</div>
 
-			<div class="topbar-right">
-				<div class="period-group" role="group" aria-label="Janela de histórico">
-					<button type="button" class="period-btn active" data-period="30m" aria-pressed="true">30m</button>
-					<button type="button" class="period-btn" data-period="1h" aria-pressed="false">1h</button>
-					<button type="button" class="period-btn" data-period="6h" aria-pressed="false">6h</button>
-					<button type="button" class="period-btn" data-period="24h" aria-pressed="false">24h</button>
+				<div class="topbar-right">
+					<div class="period-group" role="group" aria-label="Janela de histórico">
+						<button type="button" class="period-btn active" data-period="1h" aria-pressed="true">1h</button>
+						<button type="button" class="period-btn" data-period="6h" aria-pressed="false">6h</button>
+						<button type="button" class="period-btn" data-period="24h" aria-pressed="false">24h</button>
+						<button type="button" class="period-btn" data-period="7d" aria-pressed="false">7d</button>
+					</div>
+					<a href="./dashboard-geral.html" class="menu-btn-back" aria-label="Voltar para dashboard geral"
+						title="Voltar para dashboard geral">
+						<img src="../assets/imgs/btn-seta.png" alt="" />
+					</a>
+					<button type="button" class="menu-btn" id="btn-menu" aria-label="Abrir menu de métricas"
+						aria-haspopup="dialog" aria-controls="menu-overlay">
+						<img src="../assets/imgs/menu.svg" alt="" />
+					</button>
+					<button type="button" class="fullscreen-btn" id="btn-tela-cheia" aria-pressed="false">
+						Tela cheia
+					</button>
 				</div>
-
-				<button type="button" class="menu-btn refresh-btn" id="btn-atualizar"
-					aria-label="Atualizar métricas agora" title="Atualizar agora">
-					↻
-				</button>
-				<button class="menu-btn-back" onclick="window.location.href = './dashboard-geral.html'"
-					aria-label="Voltar para dashboard geral" title="Voltar para dashboard geral">
-					<img src="../assets/imgs/btn-seta.png" alt="" />
-				</button>
-				<button class="menu-btn" id="btn-menu" aria-label="Abrir menu" aria-haspopup="dialog">
-					<img src="../assets/imgs/menu.svg" alt="" />
-				</button>
-				<button type="button" class="fullscreen-btn" id="btn-tela-cheia" aria-pressed="false">
-					Tela cheia
-				</button>
-			</div>
-		</header>
+			</header>
+		</div>
 
 		<div class="cpu-error-banner" id="cpu-erro-banner" role="alert" hidden></div>
 
-		<section class="operational-summary" aria-label="Resumo operacional" aria-live="polite">
-			<div><span>ESTADO DO SERVIDOR</span><strong id="server-status">—</strong></div>
-			<div><span id="high-limit-label">CPU ACIMA DE 85%</span><strong id="high-duration">—</strong></div>
-			<div><span>MAIOR CONSUMIDOR</span><strong id="top-consumer">—</strong></div>
-			<div><span>ÚLTIMA AMOSTRA</span><strong id="sample-age">—</strong></div>
+		<section class="kpi-strip" aria-label="Indicadores principais de CPU" aria-live="polite">
+			<div class="kpi-cell">
+				<span class="kpi-label">Estado da CPU</span>
+				<strong class="kpi-value" id="server-status">—</strong>
+				<span class="kpi-sub" id="server-status-sub">Aguardando leitura Gold</span>
+			</div>
+			<div class="kpi-cell">
+				<span class="kpi-label" id="high-limit-label">Tempo acima de 85%</span>
+				<strong class="kpi-value" id="high-duration">—</strong>
+				<span class="kpi-sub" id="high-duration-sub">Trecho contínuo observado</span>
+			</div>
+			<div class="kpi-cell">
+				<span class="kpi-label">Maior consumidor</span>
+				<strong class="kpi-value" id="top-consumer">—</strong>
+				<span class="kpi-sub" id="top-consumer-sub">Processo com maior uso de CPU</span>
+			</div>
+			<div class="kpi-cell">
+				<span class="kpi-label">Última amostra</span>
+				<strong class="kpi-value" id="sample-age">—</strong>
+				<span class="kpi-sub" id="sample-age-sub">Atualização automática</span>
+			</div>
 		</section>
 
 		<div class="dashboard-cpu-layout">
 			<div class="col-esquerda">
-				<section class="card" aria-label="Uso de CPU Principal">
-					<h2 class="card-title" id="cpu-chart-title">USO DE CPU · ÚLTIMOS 30 MIN</h2>
+				<article class="card" aria-label="Uso de CPU Principal">
+					<div class="card-header">
+						<div class="card-title-group">
+							<h2 class="card-title-cpu" id="cpu-chart-title">Uso de CPU · última 1h</h2>
+							<p class="card-subtitle" id="cpu-context">Aguardando leitura das métricas Gold...</p>
+						</div>
+						<span class="badge-pill" id="cpu-janela-badge">Janela: 1h</span>
+					</div>
 					<div class="chart-key">
 						<span class="key-server">Servidor</span>
 						<span class="key-process" id="selected-legend">Processo selecionado</span>
@@ -123,49 +150,70 @@
 						</div>
 						<div class="valor-destaque">
 							<span class="big" id="cpu-uso-atual">--%</span>
-							<span class="sub-label">USO DO SERVIDOR</span>
+							<span class="sub-label">Uso do servidor</span>
 						</div>
 					</div>
-					<p class="metric-context" id="cpu-context">Aguardando leitura das métricas Gold...</p>
-				</section>
+				</article>
 
-				<section class="card" aria-label="Top 5 processos CPU">
-					<h2 class="card-title">PROCESSOS · MAIOR USO DE CPU</h2>
-					<table>
-						<thead>
-							<tr>
-								<th>PID</th>
-								<th>PROCESSO</th>
-								<th class="num" aria-sort="descending">CPU% ↓</th>
-								<th class="num" title="Variação em pontos percentuais nos últimos 10 minutos">Δ 10 MIN</th>
-							</tr>
-						</thead>
-						<tbody id="tabela-processos-cpu"></tbody>
-					</table>
-					<p class="table-help">CPU: % da capacidade total. Δ: variação em pontos percentuais. Lista parcial;
-						selecione uma linha para investigar.</p>
+				<article class="card" aria-label="Top 5 processos CPU">
+					<div class="card-header">
+						<div class="card-title-group">
+							<h2 class="card-title-cpu">Processos · maior uso de CPU</h2>
+							<p class="card-subtitle">CPU% da capacidade total e variação Δ 10 min (p.p.) · selecione uma linha</p>
+						</div>
+						<span class="badge-pill" id="cpu-proc-badge">Top 5 CPU</span>
+					</div>
+					<div class="process-table-wrap">
+						<table aria-label="Top 5 processos consumidores de CPU">
+							<thead>
+								<tr>
+									<th>PID</th>
+									<th>Processo</th>
+									<th class="num" aria-sort="descending">CPU% ↓</th>
+									<th class="num" title="Variação em pontos percentuais nos últimos 10 minutos">Δ 10 min</th>
+								</tr>
+							</thead>
+							<tbody id="tabela-processos-cpu"></tbody>
+						</table>
+					</div>
 					<div class="process-detail" id="process-detail" aria-live="polite"></div>
-				</section>
+				</article>
 			</div>
 
 			<div class="col-direita">
-				<section class="card" aria-label="Uso de CPU por Núcleo">
-					<h2 class="card-title">CPU POR NÚCLEO LÓGICO</h2>
+				<article class="card" aria-label="Uso de CPU por Núcleo">
+					<div class="card-header">
+						<div class="card-title-group">
+							<h2 class="card-title-cpu">CPU por núcleo lógico</h2>
+							<p class="card-subtitle">Distribuição por vCPU · escala 0 a 100%</p>
+						</div>
+						<span class="badge-pill" id="cpu-nucleos-badge">-- vCPUs</span>
+					</div>
 					<div class="cores-container" id="lista-nucleos"></div>
-				</section>
+				</article>
 
-				<section class="card" aria-label="Fila de CPU">
-					<h2 class="card-title">FILA DE CPU</h2>
-					<p class="metric-context" id="queue-context">Aguardando leitura da fila de execução...</p>
+				<article class="card" aria-label="Fila de CPU">
+					<div class="card-header">
+						<div class="card-title-group">
+							<h2 class="card-title-cpu">Fila de CPU</h2>
+							<p class="card-subtitle" id="queue-context">Aguardando leitura da fila de execução...</p>
+						</div>
+						<span class="badge-pill" id="cpu-fila-badge">Threads prontas</span>
+					</div>
 					<div class="chart-box full-width">
 						<canvas id="grafico-fila-cpu" role="img"
 							aria-label="Quantidade de threads prontas aguardando CPU"></canvas>
 						<div class="chart-empty" id="queue-empty" hidden>Fila de CPU indisponível para esta coleta.</div>
 					</div>
-				</section>
+				</article>
 
-				<section class="card" aria-label="Distribuição da capacidade de CPU">
-					<h2 class="card-title">QUEM CONSOME A CPU</h2>
+				<article class="card" aria-label="Distribuição da capacidade de CPU">
+					<div class="card-header">
+						<div class="card-title-group">
+							<h2 class="card-title-cpu">Quem consome a CPU</h2>
+							<p class="card-subtitle" id="distribution-context">Parcela sobre 100% da capacidade total</p>
+						</div>
+					</div>
 					<div class="modo-container">
 						<div class="chart-box doughnut-box">
 							<canvas id="grafico-distribuicao" role="img"
@@ -173,8 +221,7 @@
 						</div>
 						<div class="legend-list" id="legenda-distribuicao"></div>
 					</div>
-					<p class="metric-context" id="distribution-context"></p>
-				</section>
+				</article>
 			</div>
 		</div>
 	</main>
