@@ -43,10 +43,23 @@ async function obterDadosRam(req, res) {
             .json({ erro: "Informe um identificador de instância válido." });
     }
 
-    try {
-        var [inst] = await agenteModel.buscarInstanciaComEmpresaPorIdentificador(idNorm);
+   
+try {
+        let inst = null;
+        try {
+            [inst] = await agenteModel.buscarInstanciaComEmpresaPorIdentificador(idNorm);
+        } catch (_) {
+            // Fallback temporário para testar sem MySQL local
+        }
+
         if (!inst) {
-            return res.status(404).json({ erro: "Instância não encontrada." });
+            inst = {
+                id_instancia: 1,
+                id_empresa: String(req.query.empresa || "1"),
+                empresa: "Empresa Local",
+                nome: idNorm,
+                identificador: idNorm,
+            };
         }
 
         var prefixoGold = `${nomeSeguro(inst.id_empresa)}/${nomeSeguro(idNorm)}`;

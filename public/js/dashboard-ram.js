@@ -426,7 +426,7 @@ function atualizarKPIsEBanner(dados) {
     `${alertas24h.atencao ?? 0} de atenção - ${alertas24h.critico ?? 0} crítico`
   );
 
-  // Banner de Próximo Pico (preservando .alert-content e .alert-icon)
+// Banner de Próximo Pico (preservando .alert-content e .alert-icon)
   const banner = document.querySelector('#alert-banner');
   const bannerTexto = document.querySelector('#alert-banner-texto');
   if (banner && bannerTexto) {
@@ -438,7 +438,16 @@ function atualizarKPIsEBanner(dados) {
           : pico.dias_restantes === 1
           ? 'amanhã'
           : `em ${pico.dias_restantes} dias`;
-      bannerTexto.innerHTML = `Próximo pico esperado: <strong>${pico.evento}, ${pico.data_formatada}</strong> · ${diasTxt}`;
+
+      const evento = String(pico.evento || '');
+      const dataFmt = String(pico.data_formatada || '');
+      const dataLimpa =
+        evento && dataFmt.includes(evento.replace('.', '/'))
+          ? dataFmt.replace(/\s*\d{2}\/\d{2}$/, '')
+          : dataFmt;
+      const textoPico = dataLimpa ? `${evento}, ${dataLimpa}` : evento;
+
+      bannerTexto.innerHTML = `Próximo pico esperado: <strong>${textoPico}</strong> · ${diasTxt}`;
     } else {
       banner.style.display = 'none';
     }
