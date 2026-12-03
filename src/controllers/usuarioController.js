@@ -1,5 +1,7 @@
 var usuarioModel = require("../models/usuarioModel");
+var { ehUsuarioGestor } = require("./centralStatusController");
 var { cyrb53 } = require("../../public/js/hash");
+var sessaoDashboard = require("../sessao-dashboard");
 
 function cadastrar(req, res) {
     var nome = req.body.nomeServer;
@@ -131,12 +133,17 @@ function autenticar(req, res) {
 
                         var PrimeiroAcesso = (senha == hashEmail);
 
+                        var ehGestor = ehUsuarioGestor(usuario);
+
+                        sessaoDashboard.criar(req, res, usuario.id_usuario);
                         res.status(200).json({
                             id_usuario: usuario.id_usuario,
                             nome: usuario.nome,
                             email: usuario.email,
                             fk_empresa: usuario.fk_empresa,
                             fk_cargo: usuario.fk_cargo,
+                            nome_cargo: usuario.nome_cargo || null,
+                            ehGestor: ehGestor,
                             primeiroAcesso: PrimeiroAcesso
                         });
                         console.log(resultadoAutenticar);

@@ -129,6 +129,11 @@ body {
 	color: #b90000;
 }
 
+.indisponivel, .indisponivel-texto {
+    background: #e8ebef;
+    color: #596273;
+}
+
 .botao {
 	width: 45px;
 	height: 45px;
@@ -200,36 +205,6 @@ body {
 @media (max-width: 768px) {
 	.container {
 		flex-direction: column;
-		padding-left: 80px;
-	}
-
-	.sidebar {
-		position: relative;
-		width: 100%;
-		height: auto;
-		flex-direction: row;
-		justify-content: space-between;
-		align-items: center;
-		padding: 15px 20px;
-	}
-
-	.logo {
-		margin-bottom: 0;
-	}
-
-	.logo h2 {
-		display: block;
-		font-size: 16px;
-	}
-
-	.menu {
-		display: none;
-	}
-
-	.usuario {
-		margin-top: 0;
-		border: none;
-		padding: 0;
 	}
 
 	.conteudo {
@@ -593,4 +568,99 @@ body.sem-permissao-edicao .btn-editar,
 body.sem-permissao-edicao .btn-editar,
 .btn-editar.bloqueado {
 	display: none !important;
+}
+
+/* Ações do card de servidor (Relatório Mensal PDF S3 + Avançar) */
+.card-acoes {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-shrink: 0;
+}
+
+.relatorio-empresa-topo {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
+	flex-shrink: 0;
+}
+
+.relatorio-mensal-box {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
+}
+
+.relatorio-mensal-controles {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.select-mes-relatorio {
+	padding: 9px 10px;
+	border-radius: 10px;
+	border: 1px solid #cbd5e1;
+	background: #ffffff;
+	color: #14213d;
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	outline: none;
+}
+
+.select-mes-relatorio:focus {
+	border-color: #14213d;
+}
+
+.btn-relatorio-pdf {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 14px;
+	border-radius: 10px;
+	border: 1px solid #cbd5e1;
+	background: #f8fafc;
+	color: #14213d;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.2s, border-color 0.2s, color 0.2s;
+	white-space: nowrap;
+}
+
+.btn-relatorio-pdf:hover:not(:disabled) {
+	background: #14213d;
+	border-color: #14213d;
+	color: #ffffff;
+}
+
+.btn-relatorio-pdf:disabled {
+	opacity: 0.6;
+	cursor: wait;
+}
+
+.btn-relatorio-pdf.btn-relatorio-indisponivel:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.relatorio-mensal-subtitulo {
+	font-size: 11.5px;
+	color: #64748b;
+	font-weight: 500;
+	padding-right: 2px;
+}
+
+@media (max-width: 768px) {
+	.card-acoes {
+		width: 100%;
+		justify-content: flex-end;
+	}
+
+	.relatorio-mensal-box {
+		align-items: flex-start;
+	}
 }
