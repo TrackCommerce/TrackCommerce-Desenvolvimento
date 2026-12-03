@@ -91,15 +91,14 @@
             <div class="relatorio-central-controles">
               <select class="select-mes-relatorio-central" id="selectMesRelatorioCentral"
                 aria-label="Selecionar mês do relatório consolidado" hidden></select>
-              <button type="button" class="btn-gerar-relatorio" id="btnGerarRelatorio" disabled>
-                <span>RELATÓRIO MENSAL (PDF)</span>
+              <button type="button" class="btn-instalar-relatorio btn-relatorio-indisponivel" id="btnInstalarRelatorio"
+                disabled title="Instalar relatório mensal consolidado de todas as instâncias da empresa (PDF)">
+                <span>INSTALAR RELATÓRIO (PDF)</span>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="8" y1="13" x2="16" y2="13" />
-                  <line x1="8" y1="17" x2="16" y2="17" />
-                  <line x1="8" y1="9" x2="10" y2="9" />
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
               </button>
             </div>
@@ -475,25 +474,6 @@
             <button type="button" class="botao-modal restaurar" id="btnRestaurarPadraoReq">USAR PADRÃO</button>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Pop-up de Prévia de Relatório (mockado) -->
-  <div class="modal-overlay" id="modalRelatorio" hidden aria-modal="true" role="dialog"
-    aria-labelledby="tituloModalRelatorio">
-    <div class="modal-relatorio-box">
-      <div class="modal-topo">
-        <div>
-          <h2 id="tituloModalRelatorio">Prévia do Relatório Executivo</h2>
-          <p>Resumo consolidado com base nos filtros ativos (Bucket Gold).</p>
-        </div>
-        <button type="button" class="btn-fechar-modal" id="btnFecharModalRelatorio" aria-label="Fechar relatório">&times;</button>
-      </div>
-      <div class="relatorio-conteudo" id="conteudoRelatorio"></div>
-      <div class="botoes-modal">
-        <button type="button" class="botao-modal salvar" id="btnConfirmarDownloadRelatorio">BAIXAR RESUMO (.JSON)</button>
-        <button type="button" class="botao-modal restaurar" id="btnFecharRelatorioSec">FECHAR</button>
       </div>
     </div>
   </div>
