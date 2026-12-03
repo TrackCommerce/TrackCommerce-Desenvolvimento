@@ -20,11 +20,11 @@ function buscarUsuarioParaAcesso(idUsuario) {
             c.nivel
         FROM usuario u
         LEFT JOIN cargo c ON u.fk_cargo = c.id_cargo
-        WHERE u.id_usuario = ${idNumerico}
+        WHERE u.id_usuario = ?
         LIMIT 1;
     `;
     console.log("Executando a instrução SQL (Central de Status): \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [idNumerico]);
 }
 
 /**

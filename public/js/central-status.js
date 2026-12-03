@@ -794,72 +794,6 @@ function restaurarPadraoInstancia() {
   exibirToast(`${inst.nome} voltou a exibir o valor apurado pelo pricing.py (${formatarPrecoReq(inst.rateUsed)}).`);
 }
 
-function abrirModalRelatorio() {
-  try {
-    const fin = calcularCustosFinanceiros();
-    const blocoGraf = ESTADO.blocos.graficoTemporal;
-    const totalAlertas = (blocoGraf && blocoGraf.ok && blocoGraf.dados) ? blocoGraf.dados.totalAlertas : '--';
-    const totalDowntimes = (blocoGraf && blocoGraf.ok && blocoGraf.dados) ? blocoGraf.dados.totalDowntimes : '--';
-
-    const tituloPeriodo = fin ? fin.tituloPeriodo : ESTADO.filtroData;
-    const valRefTexto = fin && fin.temRefDisponivel ? formatarMoedaCompacta(fin.valorReferencia) : 'Indisponível';
-    const valPerTexto = fin && fin.possuiDados ? formatarMoedaCompacta(fin.valorPeriodo) : 'Indisponível';
-
-    const blocoReq = ESTADO.blocos.prejuizoRequisicao;
-    const mediaReqTexto = (blocoReq && blocoReq.ok) ? formatarPrecoReq(obterMediaValorRequisicao()) : 'Indisponível';
-
-    document.getElementById('conteudoRelatorio').innerHTML = `
-      <div class="relatorio-linha"><span>Período selecionado</span><strong>${escapeHtml(tituloPeriodo)}</strong></div>
-      <div class="relatorio-linha"><span>Instâncias com problema agora</span><strong>${escapeHtml(document.getElementById('badgeProblemas').textContent)}</strong></div>
-      <div class="relatorio-linha"><span>Prejuízo médio por requisição</span><strong>${escapeHtml(mediaReqTexto)}</strong></div>
-      <div class="relatorio-linha"><span>Referência (${escapeHtml(document.getElementById('tituloFinReferencia').textContent)})</span><strong>${escapeHtml(valRefTexto)}</strong></div>
-      <div class="relatorio-linha"><span>Impacto apurado no período</span><strong>${escapeHtml(valPerTexto)}</strong></div>
-      <div class="relatorio-linha"><span>Total de Alertas / Possível Downtime</span><strong>${escapeHtml(totalAlertas)} alertas / ${escapeHtml(totalDowntimes)} possíveis downtimes</strong></div>
-    `;
-    document.getElementById('modalRelatorio').hidden = false;
-  } catch (erro) {
-    console.error('[central-status] Erro ao abrir prévia do relatório:', erro);
-    exibirToast('Não foi possível montar a prévia do relatório.');
-  }
-}
-
-function baixarResumoRelatorio() {
-  try {
-    const fin = calcularCustosFinanceiros();
-    const blocoGraf = ESTADO.blocos.graficoTemporal;
-    const blocoSit = ESTADO.blocos.situacaoAtual;
-    const blocoTabela = ESTADO.blocos.tabelaInstancias;
-
-    const payload = {
-      geradoEm: new Date().toISOString(),
-      periodo: fin ? fin.tituloPeriodo : ESTADO.filtroData,
-      composicaoFinanceira: ESTADO.filtroComposicaoFin,
-      referenciaAnual: ESTADO.filtroBaseAnual,
-      valorMedioRequisicaoUSD: obterMediaValorRequisicao(),
-      valorReferenciaUSD: fin ? Number(fin.valorReferencia.toFixed(2)) : null,
-      valorPeriodoUSD: fin ? Number(fin.valorPeriodo.toFixed(2)) : null,
-      resumoAlertas: (blocoGraf && blocoGraf.ok) ? {
-        totalAlertas: blocoGraf.dados.totalAlertas,
-        totalPossiveisDowntimes: blocoGraf.dados.totalDowntimes
-      } : null,
-      situacaoAtual: (blocoSit && blocoSit.ok) ? blocoSit.dados : null,
-      instancias: (blocoTabela && blocoTabela.ok) ? blocoTabela.dados : null
-    };
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `relatorio-central-status-${ESTADO.filtroData}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    exibirToast('Resumo do relatório exportado em JSON (Bucket Gold).');
-  } catch (erro) {
-    console.error('[central-status] Erro ao exportar relatório:', erro);
-    exibirToast('Falha ao gerar o arquivo JSON do relatório.');
-  }
-}
-
 function exibirToast(mensagem) {
   const el = document.getElementById('toastAviso');
   if (!el) return;
@@ -919,17 +853,6 @@ function configurarEventos() {
     btnMenu.setAttribute('aria-expanded', String(abrir));
   });
 
-  document.getElementById('acaoAtualizarMock').addEventListener('click', async () => {
-    menuDrop.hidden = true;
-    await carregarDadosCentralStatus(true);
-    exibirToast('Leitura atualizada diretamente do Bucket Gold em RAM.');
-  });
-
-  document.getElementById('acaoAbrirModalReq').addEventListener('click', () => {
-    menuDrop.hidden = true;
-    abrirModalRequisicao();
-  });
-
   document.getElementById('acaoResetarFiltros').addEventListener('click', async () => {
     menuDrop.hidden = true;
     ESTADO.filtroData = '6m';
@@ -968,24 +891,12 @@ function configurarEventos() {
     if (e.target.id === 'modalPrejuizoReq') fecharModalRequisicao();
   });
 
-  // Botão Relatório Mensal Consolidado da Empresa (PDF pronto no S3 Gold)
-  document.getElementById('btnGerarRelatorio').addEventListener('click', baixarRelatorioMensalCentralS3);
+  // Botão Instalar Relatório Mensal Consolidado da Empresa (PDF pronto no S3 Gold)
+  document.getElementById('btnInstalarRelatorio').addEventListener('click', instalarRelatorioMensalCentralS3);
   const selectMesCentral = document.getElementById('selectMesRelatorioCentral');
   if (selectMesCentral) {
     selectMesCentral.addEventListener('change', atualizarMesRelatorioCentral);
   }
-  document.getElementById('btnFecharModalRelatorio').addEventListener('click', () => {
-    document.getElementById('modalRelatorio').hidden = true;
-  });
-  document.getElementById('btnFecharRelatorioSec').addEventListener('click', () => {
-    document.getElementById('modalRelatorio').hidden = true;
-  });
-  document.getElementById('btnConfirmarDownloadRelatorio').addEventListener('click', baixarResumoRelatorio);
-  document.getElementById('modalRelatorio').addEventListener('click', e => {
-    if (e.target.id === 'modalRelatorio') {
-      document.getElementById('modalRelatorio').hidden = true;
-    }
-  });
 
   document.addEventListener('click', () => {
     popFiltroFin.hidden = true;
@@ -1000,7 +911,6 @@ function configurarEventos() {
       popFiltroFin.hidden = true;
       menuDrop.hidden = true;
       fecharModalRequisicao();
-      document.getElementById('modalRelatorio').hidden = true;
       document.querySelectorAll('.subcard-situacao').forEach(c => c.classList.remove('aberto'));
     }
   });
@@ -1097,8 +1007,7 @@ function configurarBotaoTelaCheia() {
     }
 
     const modalReqAberto = !document.getElementById('modalPrejuizoReq').hidden;
-    const modalRelAberto = !document.getElementById('modalRelatorio').hidden;
-    if (e.key === 'Escape' && document.body.classList.contains('modo-tela-cheia') && !modalReqAberto && !modalRelAberto) {
+    if (e.key === 'Escape' && document.body.classList.contains('modo-tela-cheia') && !modalReqAberto) {
       sairTelaCheia();
     }
   });
@@ -1122,16 +1031,28 @@ async function obterIdEmpresaSessaoCentral() {
   return '';
 }
 
+function definirEstadoIndisponivelRelatorio(botao, subtitulo, select) {
+  botao.disabled = true;
+  botao.classList.add('btn-relatorio-indisponivel');
+  botao.removeAttribute('data-empresa');
+  botao.removeAttribute('data-mes');
+  botao.setAttribute('title', 'Sem relatório mensal disponível para instalação');
+  if (select) {
+    select.innerHTML = '';
+    select.hidden = true;
+  }
+  subtitulo.textContent = 'Sem relatório mensal disponível';
+}
+
 async function inicializarRelatorioMensalCentral() {
-  const botao = document.getElementById('btnGerarRelatorio');
+  const botao = document.getElementById('btnInstalarRelatorio');
   const subtitulo = document.getElementById('subtituloRelatorioCentral');
   const select = document.getElementById('selectMesRelatorioCentral');
   if (!botao || !subtitulo) return;
 
   const idEmpresa = await obterIdEmpresaSessaoCentral();
   if (!idEmpresa) {
-    botao.disabled = true;
-    subtitulo.textContent = 'Sem relatório mensal disponível';
+    definirEstadoIndisponivelRelatorio(botao, subtitulo, select);
     return;
   }
 
@@ -1142,33 +1063,32 @@ async function inicializarRelatorioMensalCentral() {
     const meses = (dados && Array.isArray(dados.meses)) ? dados.meses : [];
 
     if (meses.length === 0) {
-      botao.disabled = true;
-      if (select) select.hidden = true;
-      subtitulo.textContent = 'Sem relatório mensal disponível';
+      definirEstadoIndisponivelRelatorio(botao, subtitulo, select);
       return;
     }
 
     const maisRecente = meses[0];
     botao.disabled = false;
+    botao.classList.remove('btn-relatorio-indisponivel');
     botao.setAttribute('data-empresa', String(idEmpresa));
     botao.setAttribute('data-mes', maisRecente.mes);
-    botao.setAttribute('title', `Baixar ${maisRecente.rotulo} consolidado de todas as instâncias (PDF no S3)`);
+    botao.setAttribute('title', `Instalar ${maisRecente.rotulo} consolidado de todas as instâncias (PDF no S3)`);
     subtitulo.textContent = `${maisRecente.rotulo} — Todas as instâncias`;
 
     if (select) {
       if (meses.length > 1) {
         select.innerHTML = meses
-          .map(m => `<option value="${m.mes}" data-rotulo="${m.rotulo}">${m.competencia}</option>`)
+          .map(m => `<option value="${escapeHtml(m.mes)}" data-rotulo="${escapeHtml(m.rotulo)}">${escapeHtml(m.competencia)}</option>`)
           .join('');
         select.hidden = false;
       } else {
+        select.innerHTML = '';
         select.hidden = true;
       }
     }
   } catch (erro) {
     console.warn('Erro ao consultar relatórios mensais na Central:', erro);
-    botao.disabled = true;
-    subtitulo.textContent = 'Sem relatório mensal disponível';
+    definirEstadoIndisponivelRelatorio(botao, subtitulo, select);
   }
 }
 
@@ -1178,35 +1098,35 @@ function atualizarMesRelatorioCentral(evento) {
   const mes = selectEl.value;
   const rotulo = (opcao && opcao.getAttribute('data-rotulo')) || `Relatório ${mes}`;
 
-  const botao = document.getElementById('btnGerarRelatorio');
+  const botao = document.getElementById('btnInstalarRelatorio');
   const subtitulo = document.getElementById('subtituloRelatorioCentral');
   if (botao) {
     botao.setAttribute('data-mes', mes);
-    botao.setAttribute('title', `Baixar ${rotulo} consolidado de todas as instâncias (PDF no S3)`);
+    botao.setAttribute('title', `Instalar ${rotulo} consolidado de todas as instâncias (PDF no S3)`);
   }
   if (subtitulo) {
     subtitulo.textContent = `${rotulo} — Todas as instâncias`;
   }
 }
 
-async function baixarRelatorioMensalCentralS3() {
-  const botao = document.getElementById('btnGerarRelatorio');
+async function instalarRelatorioMensalCentralS3() {
+  const botao = document.getElementById('btnInstalarRelatorio');
   const idEmpresa = botao && botao.getAttribute('data-empresa');
   const mes = botao && botao.getAttribute('data-mes');
   if (!idEmpresa || !mes) {
-    exibirToast('Nenhum relatório mensal consolidado disponível no S3 para esta empresa.');
+    exibirToast('Nenhum relatório mensal consolidado disponível no S3 para instalação.');
     return;
   }
 
   const textoOriginal = botao.innerHTML;
   botao.disabled = true;
-  botao.innerHTML = '<span>BAIXANDO PDF...</span>';
+  botao.innerHTML = '<span>INSTALANDO PDF...</span>';
 
   try {
     const url = `/alertas/empresa/${encodeURIComponent(idEmpresa)}/relatorio-pdf?mes=${encodeURIComponent(mes)}`;
     const resposta = await fetch(url);
     if (!resposta.ok) {
-      let msg = 'Não foi possível baixar o relatório mensal consolidado.';
+      let msg = 'Não foi possível instalar o relatório mensal consolidado em PDF.';
       try {
         const err = await resposta.json();
         if (err && err.mensagem) msg = err.mensagem;
@@ -1227,10 +1147,10 @@ async function baixarRelatorioMensalCentralS3() {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(urlBlob), 1000);
-    exibirToast(`Download iniciado: ${nomeArquivo}`);
+    exibirToast(`Instalação iniciada: ${nomeArquivo}`);
   } catch (erro) {
-    console.error('Erro ao baixar PDF consolidado:', erro);
-    exibirToast(erro.message || 'Falha ao baixar o relatório mensal consolidado.');
+    console.error('Erro ao instalar PDF consolidado:', erro);
+    exibirToast(erro.message || 'Falha ao instalar o relatório mensal consolidado em PDF.');
   } finally {
     botao.disabled = false;
     botao.innerHTML = textoOriginal;
@@ -1242,4 +1162,5 @@ document.addEventListener('DOMContentLoaded', () => {
   configurarBotaoTelaCheia();
   carregarDadosCentralStatus(false);
   inicializarRelatorioMensalCentral();
+  setInterval(() => carregarDadosCentralStatus(true), 180000);
 });
