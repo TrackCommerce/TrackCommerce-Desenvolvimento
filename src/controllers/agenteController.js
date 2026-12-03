@@ -97,6 +97,7 @@ async function ativar(req, res) {
             }
 
             await agenteModel.reativarInstancia(instancia.id_instancia, empresa.id_empresa, nome, detalhes || null);
+            await agenteModel.vincularComponentesPadrao(instancia.id_instancia);
             return res.status(200).json({
                 mensagem: "Agente ativado com sucesso.",
                 id_instancia: instancia.id_instancia,
@@ -111,6 +112,7 @@ async function ativar(req, res) {
             detalhes || null,
             identificador
         );
+        await agenteModel.vincularComponentesPadrao(resultado.insertId);
         return res.status(201).json({
             mensagem: "Máquina cadastrada e agente ativado com sucesso.",
             id_instancia: resultado.insertId,

@@ -47,6 +47,20 @@ function reativarInstancia(idInstancia, empresa, nome, descricao) {
     `, [nome, descricao, idInstancia, empresa]);
 }
 
+function vincularComponentesPadrao(idInstancia) {
+    return database.executar(`
+        INSERT IGNORE INTO instancia_componente (
+            fk_instancia,
+            fk_componente,
+            alerta_moderado,
+            alerta_critico,
+            ativo
+        )
+        SELECT ?, c.id_componente, c.alerta_moderado_padrao, c.alerta_critico_padrao, 1
+        FROM componente c;
+    `, [idInstancia]);
+}
+
 function listarInstanciasParaPricing() {
     return database.executar(`
         SELECT i.id_instancia,
@@ -86,6 +100,7 @@ module.exports = {
     buscarInstanciaPorIdentificador,
     cadastrarInstanciaAutomatica,
     reativarInstancia,
+    vincularComponentesPadrao,
     listarInstanciasParaPricing,
     buscarInstanciaComEmpresaPorIdentificador
 };

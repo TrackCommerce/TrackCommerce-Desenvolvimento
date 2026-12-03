@@ -9,7 +9,14 @@ function buscarLimitesDisco(idInstancia) {
         LEFT JOIN instancia_componente ic
             ON ic.fk_componente = c.id_componente AND ic.fk_instancia = ? AND ic.ativo = 1
         WHERE (c.nome = 'Armazenamento' AND c.unidade_medida = '%')
-           OR c.nome IN ('Leitura de Disco', 'Escrita de Disco');
+           OR c.nome IN (
+               'Leitura de Disco',
+               'Escrita de Disco',
+               'Disco - Latencia',
+               'Disco - IOPS',
+               'CPU - IOwait',
+               'Swap - Paginacao'
+           );
     `, [idInstancia]);
 }
 
