@@ -1,12 +1,5 @@
-
-//  var ambiente_processo = 'producao';
+// var ambiente_processo = 'producao';
 var ambiente_processo = 'desenvolvimento';
-
-//var ambiente_processo = 'producao';
-
-// var ambiente_processo = 'desenvolvimento';
-
-//var ambiente_processo = 'desenvolvimento';
 
 
 
