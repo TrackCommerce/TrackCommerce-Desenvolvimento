@@ -509,56 +509,29 @@ function renderizarTabelaProcessos() {
 // ==========================================================================================
 // BUSCA NA API NODE.JS E INICIALIZAÇÃO
 // ==========================================================================================
-
-async function obterContextoServidor() {
+function obterIdentificadorServidor() {
   const params = new URLSearchParams(window.location.search);
-  const empresaId =
-    params.get('empresa') ||
-    sessionStorage.getItem('ID_EMPRESA') ||
-    sessionStorage.getItem('FK_EMPRESA') ||
-    sessionStorage.getItem('idEmpresa') ||
-    '1';
-
-  let identificador =
-    params.get('maquina') ||
+  return (
     params.get('identificador') ||
-    sessionStorage.getItem('IDENTIFICADOR_SERVIDOR') ||
+    params.get('maquina') ||
     sessionStorage.getItem('IDENTIFICADOR_INSTANCIA') ||
+    sessionStorage.getItem('IDENTIFICADOR_SERVIDOR') ||
+    sessionStorage.getItem('identificadorInstancia') ||
     sessionStorage.getItem('identificadorServidor') ||
     sessionStorage.getItem('SERVIDOR_SELECIONADO') ||
     sessionStorage.getItem('maquinaSelecionada') ||
-    '';
-
-  // Fallback: busca a 1ª instância da empresa no MySQL se nada estiver salvo na sessão
-  if (!identificador) {
-    try {
-      const respLista = await fetch(`${API_BASE}/instancia/listar/${encodeURIComponent(empresaId)}`);
-      if (respLista.status === 200) {
-        const instancias = await respLista.json();
-        if (Array.isArray(instancias) && instancias.length > 0) {
-          identificador =
-            instancias[0].identificador ||
-            instancias[0].identifier ||
-            instancias[0].identificadorServidor ||
-            '';
-        }
-      }
-    } catch (_) {
-      // ignora falha de fallback e reporta abaixo
-    }
-  }
-
-  return { empresaId, identificador };
+    ''
+  );
 }
 
 async function carregarDashboardRAM() {
-  const { empresaId, identificador } = await obterContextoServidor();
+  const identificador = obterIdentificadorServidor();
   if (!identificador) {
-    console.warn('[Dashboard RAM] Nenhum identificador de servidor encontrado.');
+    console.warn('[Dashboard RAM] Nenhum identificador de servidor selecionado.');
     return;
   }
 
-  const rota = `${API_BASE}/instancia/dashboard/${encodeURIComponent(empresaId)}/${encodeURIComponent(identificador)}`;
+  const rota = `${API_BASE}/api/dashboard/ram?identificador=${encodeURIComponent(identificador)}`;
 
   try {
     const resposta = await fetch(rota, {

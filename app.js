@@ -35,10 +35,12 @@ var centralStatusRouter = require("./src/routes/centralStatus");
 var alertasRouter = require("./src/routes/alertas");
 var dashboardDiscoRouter = require("./src/routes/dashboardDisco");
 var dashboardRedeRouter = require("./src/routes/dashboardRede");
+var dashboardRamRouter = require("./src/routes/dashboardRam");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, "public")));
+
 
 app.use(cors());
 
@@ -55,6 +57,7 @@ app.use("/central-status", centralStatusRouter);
 app.use("/alertas", alertasRouter);
 app.use("/api/dashboard", dashboardDiscoRouter);
 app.use("/api/dashboard", dashboardRedeRouter);
+app.use("/api/dashboard", dashboardRamRouter);
 
 app.get("/api/dashboard/local", sessaoDashboard.exigir, async (req, res) => {
     try {
