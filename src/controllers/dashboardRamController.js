@@ -45,12 +45,10 @@ async function obterDadosRam(req, res) {
 
    
 try {
-        let inst = null;
-        try {
-            [inst] = await agenteModel.buscarInstanciaComEmpresaPorIdentificador(idNorm);
-        } catch (_) {
-            // Fallback temporário para testar sem MySQL local
-        }
+        var [inst] = await agenteModel.buscarInstanciaComEmpresaPorIdentificador(idNorm);
+        if (!inst) {
+            return res.status(404).json({ erro: "Instância não encontrada." });
+}
 
         if (!inst) {
             inst = {
