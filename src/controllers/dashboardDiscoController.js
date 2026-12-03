@@ -119,8 +119,24 @@ async function montarSeries7Dias(prefixoGold, dataRef, opcoes) {
 }
 
 function mapearLimites(linhas) {
-    var limites = { armazenamento: { moderado: 70, critico: 80 }, leitura_mb_s: { moderado: 50, critico: 100 }, escrita_mb_s: { moderado: 50, critico: 100 } };
-    var mapa = { "Armazenamento": "armazenamento", "Leitura de Disco": "leitura_mb_s", "Escrita de Disco": "escrita_mb_s" };
+    var limites = {
+        armazenamento: { moderado: 70, critico: 80 },
+        leitura_mb_s: { moderado: 50, critico: 100 },
+        escrita_mb_s: { moderado: 50, critico: 100 },
+        latencia_ms: { moderado: 20, critico: 50 },
+        iops_total: { moderado: 500, critico: 1000 },
+        iowait_pct: { moderado: 7, critico: 15 },
+        swap_out_mb_s: { moderado: 1, critico: 5 }
+    };
+    var mapa = {
+        "Armazenamento": "armazenamento",
+        "Leitura de Disco": "leitura_mb_s",
+        "Escrita de Disco": "escrita_mb_s",
+        "Disco - Latencia": "latencia_ms",
+        "Disco - IOPS": "iops_total",
+        "CPU - IOwait": "iowait_pct",
+        "Swap - Paginacao": "swap_out_mb_s"
+    };
     (linhas || []).forEach((r) => {
         if (mapa[r.componente]) limites[mapa[r.componente]] = { moderado: Number(r.alerta_moderado), critico: Number(r.alerta_critico) };
     });
