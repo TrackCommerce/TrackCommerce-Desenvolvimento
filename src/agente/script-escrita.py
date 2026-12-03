@@ -71,12 +71,18 @@ os.chdir(DIR_APP)
 caminho_env = os.path.join(DIR_APP, ".env")
 load_dotenv(dotenv_path=caminho_env)
 
-# Estes dois valores são preenchidos pela API no momento do download (podem ser sobrescritos no .env).
+# Estes valores são preenchidos pela API no momento do download (podem ser sobrescritos no .env).
 _TOKEN_INSTALACAO_PADRAO = "__TRACKCOMMERCE_TOKEN__"
 _API_BASE_URL_PADRAO = "__TRACKCOMMERCE_API_URL__"
+_AWS_BUCKET_BRONZE_PADRAO = "__TRACKCOMMERCE_AWS_BUCKET_BRONZE__"
+_AWS_REGION_PADRAO = "__TRACKCOMMERCE_AWS_REGION__"
+_AWS_ENVIAR_PADRAO = "__TRACKCOMMERCE_AWS_ENVIAR__"
 
 _token_embed = "" if _TOKEN_INSTALACAO_PADRAO.startswith("__") else _TOKEN_INSTALACAO_PADRAO
 _api_embed = "" if _API_BASE_URL_PADRAO.startswith("__") else _API_BASE_URL_PADRAO
+_bucket_bronze_embed = "" if _AWS_BUCKET_BRONZE_PADRAO.startswith("__") else _AWS_BUCKET_BRONZE_PADRAO
+_aws_region_embed = "" if _AWS_REGION_PADRAO.startswith("__") else _AWS_REGION_PADRAO
+_aws_enviar_embed = "" if _AWS_ENVIAR_PADRAO.startswith("__") else _AWS_ENVIAR_PADRAO
 
 TOKEN_INSTALACAO = (os.getenv("TOKEN_INSTALACAO", "").strip() or _token_embed).strip()
 API_BASE_URL = (os.getenv("API_BASE_URL", "").strip() or _api_embed or "http://localhost:3333").rstrip("/")
@@ -105,13 +111,13 @@ FS_IGNORADOS = {"", "squashfs", "iso9660", "udf", "overlay", "devtmpfs", "tmpfs"
 _regiao_detectada = obter_regiao_instancia()
 regiao_instancia = _regiao_detectada or "Desconhecida"
 
-AWS_ENVIAR = os.getenv("AWS_ENVIAR", "False").lower() in ("true", "1", "t", "yes")
-AWS_REGION = os.getenv("AWS_REGION") or _regiao_detectada or "us-east-1"
-AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "")
-AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
-AWS_SESSION_TOKEN = os.getenv("AWS_SESSION_TOKEN", "")
+AWS_ENVIAR = (os.getenv("AWS_ENVIAR", "").strip() or _aws_enviar_embed or "False").lower() in ("true", "1", "t", "yes")
+AWS_REGION = os.getenv("AWS_REGION", "").strip() or _aws_region_embed or _regiao_detectada or "us-east-1"
+AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+AWS_SESSION_TOKEN = os.getenv("AWS_SESSION_TOKEN", "").strip()
 INTERVALO_UPLOAD_S = max(30, int(os.getenv("INTERVALO_UPLOAD_S", "180")))
-AWS_BUCKET_BRONZE = os.getenv("AWS_BUCKET_BRONZE", "").strip()
+AWS_BUCKET_BRONZE = (os.getenv("AWS_BUCKET_BRONZE", "").strip() or _bucket_bronze_embed).strip()
 DECLARED_MONTHLY_COST = None
 _decl = os.getenv("DECLARED_MONTHLY_COST", "").strip()
 if _decl:
@@ -444,18 +450,22 @@ def obter_cliente_s3():
         print("[AVISO] AWS_ENVIAR=True, mas boto3 não está instalado. Envio ao S3 desativado.")
         _s3_desativado = True
         return None
-    if not (AWS_BUCKET_BRONZE and AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY):
-        print("[AVISO] Bucket ou credenciais AWS ausentes no arquivo .env. Envio ao S3 desativado.")
+    if not AWS_BUCKET_BRONZE:
+        print("[AVISO] AWS_BUCKET_BRONZE ausente. Envio ao S3 desativado.")
         _s3_desativado = True
         return None
     try:
-        _cliente_s3 = boto3.client(
-            "s3",
-            aws_access_key_id=AWS_ACCESS_KEY_ID,
-            aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
-            aws_session_token=AWS_SESSION_TOKEN or None,
-            region_name=AWS_REGION,
-        )
+        if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY:
+            _cliente_s3 = boto3.client(
+                "s3",
+                aws_access_key_id=AWS_ACCESS_KEY_ID,
+                aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
+                aws_session_token=AWS_SESSION_TOKEN or None,
+                region_name=AWS_REGION,
+            )
+        else:
+            # Usa automaticamente a IAM Role da EC2 (LabRole) ou ~/.aws/credentials
+            _cliente_s3 = boto3.client("s3", region_name=AWS_REGION)
     except Exception as erro:
         print(f"[AVISO] Não foi possível criar o cliente S3: {erro}")
         _s3_desativado = True
