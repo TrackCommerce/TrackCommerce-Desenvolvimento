@@ -44,6 +44,7 @@ var centralStatusRouter = require("./src/routes/centralStatus");
 var alertasRouter = require("./src/routes/alertas");
 var dashboardDiscoRouter = require("./src/routes/dashboardDisco");
 var dashboardRedeRouter = require("./src/routes/dashboardRede");
+var dashboardCpuRouter = require("./src/routes/dashboardCpu");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -64,6 +65,7 @@ app.use("/central-status", centralStatusRouter);
 app.use("/alertas", alertasRouter);
 app.use("/api/dashboard", dashboardDiscoRouter);
 app.use("/api/dashboard", dashboardRedeRouter);
+app.use("/api/dashboard", dashboardCpuRouter);
 
 async function lerJsonGoldGeral(chaveRelativa) {
     const bucket = (process.env.AWS_BUCKET_GOLD || process.env.AWS_BUCKET || "").trim();
