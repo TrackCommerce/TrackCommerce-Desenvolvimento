@@ -112,6 +112,14 @@ function salvarRegraAlerta(idInstancia, idComponente, alertaModerado, alertaCrit
     ]);
 }
 
+function remover(idInstancia) {
+    var instrucao = `
+        DELETE FROM instancia
+        WHERE id_instancia = ?;
+    `;
+    return database.executar(instrucao, [idInstancia]);
+}
+
 module.exports = {
     listar,
     pertenceAoUsuario,
@@ -119,5 +127,6 @@ module.exports = {
     listarRegrasAlerta,
     listarCatalogoComponentes,
     editar,
-    salvarRegraAlerta
+    salvarRegraAlerta,
+    remover
 }

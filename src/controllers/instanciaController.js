@@ -163,8 +163,34 @@ async function editar(req, res) {
     }
 }
 
+async function remover(req, res) {
+    var idUsuario = req.idUsuarioAutenticado;
+    var idInstancia = parseIdPositivo(req.params.idInstancia);
+    if (!idInstancia) {
+        return res.status(400).json({ erro: "ID da instância inválido." });
+    }
+
+    try {
+        var instancias = await instanciaModel.buscarPorIdDoUsuario(idUsuario, idInstancia);
+        if (!instancias.length) {
+            return res.status(404).json({ erro: "Instância não encontrada ou sem permissão de acesso." });
+        }
+
+        await instanciaModel.remover(idInstancia);
+        return res.status(200).json({
+            mensagem: "Servidor removido do banco de dados com sucesso!",
+            id_instancia: idInstancia,
+            identificador: instancias[0].identificador
+        });
+    } catch (erro) {
+        console.error("Houve um erro ao remover a instância:", erro.sqlMessage || erro.message || erro);
+        return res.status(500).json({ erro: erro.sqlMessage || "Erro ao remover o servidor." });
+    }
+}
+
 module.exports = {
     listar,
     detalhes,
-    editar
+    editar,
+    remover
 }
