@@ -7,7 +7,11 @@ router.get(`/listar/:id`, sessaoDashboard.exigir, function(req,res) {
     instanciaController.listar(req,res)
 })
 
-router.put("/editar/:idInstancia", function (req, res) {
+router.get("/detalhes/:idInstancia", sessaoDashboard.exigir, function (req, res) {
+    instanciaController.detalhes(req, res);
+});
+
+router.put("/editar/:idInstancia", sessaoDashboard.exigir, function (req, res) {
     instanciaController.editar(req, res);
 });
 

@@ -129,88 +129,42 @@
                 </div>
 
                 <div class="caixa-grupo">
-                    <label class="titulo-grupo">Selecionar componentes que acionam alertas:</label>
+                    <label class="titulo-grupo">Ativar/desativar categorias de alertas:</label>
                     <div class="componentes-lista">
                         <label class="componente-item">
                             <div class="caixa-comp">CPU</div>
-                            <input type="checkbox" name="comp" id="chk_comp_cpu" value="cpu" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_cpu" value="cpu" checked onchange="alternarCategoriaAlertas('cpu', this.checked)">
                         </label>
                         <label class="componente-item">
                             <div class="caixa-comp">RAM</div>
-                            <input type="checkbox" name="comp" id="chk_comp_ram" value="ram" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_ram" value="ram" checked onchange="alternarCategoriaAlertas('ram', this.checked)">
                         </label>
                         <label class="componente-item">
                             <div class="caixa-comp">Disco</div>
-                            <input type="checkbox" name="comp" id="chk_comp_disco" value="disco" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_disco" value="disco" checked onchange="alternarCategoriaAlertas('disco', this.checked)">
                         </label>
                         <label class="componente-item">
                             <div class="caixa-comp">Rede</div>
-                            <input type="checkbox" name="comp" id="chk_comp_rede" value="rede" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_rede" value="rede" checked onchange="alternarCategoriaAlertas('rede', this.checked)">
                         </label>
                     </div>
                 </div>
 
                 <div class="caixa-grupo">
-                    <label class="titulo-grupo">Editar regras de alertas:</label>
-
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">CPU</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_cpu_atencao" placeholder="Ex: 80%">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_cpu_critico" placeholder="Ex: 90%">
-                            </div>
+                    <div class="regras-cabecalho">
+                        <div>
+                            <label class="titulo-grupo" style="margin-bottom: 2px;">Editar regras de alertas:</label>
+                            <small id="resumoRegrasAlertas" class="regras-resumo">Carregando métricas...</small>
                         </div>
+                        <button type="button" class="btn-restaurar-padroes" id="btnRestaurarPadroes" onclick="restaurarPadroesAlertas()">Restaurar padrões</button>
                     </div>
 
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">RAM</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_ram_atencao" placeholder="Ex: 75%">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_ram_critico" placeholder="Ex: 85%">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">Disco</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_disco_atencao" placeholder="Ex: 80%">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_disco_critico" placeholder="Ex: 90%">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">Rede (Request)</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_rede_atencao" placeholder="Ex: 250ms">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_rede_critico" placeholder="Ex: 500ms">
-                            </div>
-                        </div>
+                    <div id="listaRegrasAlertas" class="regras-lista-dinamica">
+                        <p class="regras-carregando">Carregando regras de alerta da instância...</p>
                     </div>
                 </div>
 
-                <button class="btn-salvar-modal" onclick="salvarEdicao(1)">Guardar Alterações</button>
+                <button class="btn-salvar-modal" id="btnSalvarEdicao" onclick="salvarEdicao()">Guardar Alterações</button>
             </div>
         </div>
     </div>

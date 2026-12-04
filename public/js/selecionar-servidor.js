@@ -225,51 +225,336 @@ async function baixarRelatorioEmpresaS3(botao) {
     }
 }
 
-function prepararEdicao(idDaInstanciaClicada) {
-    if (document.body.classList.contains("sem-permissao-edicao") || 
-        (window.permissoesUsuario && !window.permissoesUsuario.includes(2))) {
-        alert("Acesso restrito: seu grupo não possui permissão para customizar servidores.");
-        return;
-    }
-    idInstanciaAtual = idDaInstanciaClicada;
-    abrirModal(); 
+let regrasEdicaoAtual = [];
+
+const CATEGORIAS_ALERTA = [
+    { chave: "cpu", titulo: "CPU" },
+    { chave: "ram", titulo: "Memória RAM e Swap" },
+    { chave: "disco", titulo: "Disco e Armazenamento" },
+    { chave: "rede", titulo: "Rede e Conectividade" },
+    { chave: "outros", titulo: "Outros" }
+];
+
+function classificarCategoriaComponente(nome) {
+    const n = String(nome || "").toLowerCase();
+    if (n.includes("cpu")) return "cpu";
+    if (n.includes("ram") || n.includes("swap")) return "ram";
+    if (n.includes("disco") || n.includes("armazenamento")) return "disco";
+    if (n.includes("rede")) return "rede";
+    return "outros";
 }
 
-function salvarEdicao() {
-    if (document.body.classList.contains("sem-permissao-edicao") || 
+function escaparHtml(texto) {
+    return String(texto ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function formatarNumeroInput(valor) {
+    const num = Number(valor);
+    if (!Number.isFinite(num)) return "";
+    return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2)));
+}
+
+function atualizarEstadoCheckboxesCategorias() {
+    ["cpu", "ram", "disco", "rede"].forEach(cat => {
+        const chkCat = document.getElementById(`chk_comp_${cat}`);
+        if (!chkCat) return;
+        const itens = Array.from(document.querySelectorAll(`input[data-regra-ativo][data-categoria="${cat}"]`));
+        if (!itens.length) {
+            chkCat.checked = false;
+            chkCat.indeterminate = false;
+            return;
+        }
+        const marcados = itens.filter(el => el.checked).length;
+        chkCat.checked = marcados === itens.length;
+        chkCat.indeterminate = marcados > 0 && marcados < itens.length;
+    });
+
+    const resumo = document.getElementById("resumoRegrasAlertas");
+    if (resumo) {
+        const todos = Array.from(document.querySelectorAll("input[data-regra-ativo]"));
+        const ativos = todos.filter(el => el.checked).length;
+        resumo.textContent = `${ativos} de ${todos.length} alertas ativos`;
+    }
+}
+
+function atualizarVisualBlocoRegra(bloco, ativo) {
+    if (!bloco) return;
+    bloco.classList.toggle("regra-inativa", !ativo);
+    bloco.querySelectorAll("input[type='number']").forEach(inp => {
+        inp.disabled = !ativo;
+    });
+}
+
+function alternarCategoriaAlertas(categoria, marcado) {
+    document.querySelectorAll(`input[data-regra-ativo][data-categoria="${categoria}"]`).forEach(chk => {
+        chk.checked = Boolean(marcado);
+        atualizarVisualBlocoRegra(chk.closest(".regra-bloco"), chk.checked);
+    });
+    atualizarEstadoCheckboxesCategorias();
+}
+
+function restaurarPadroesAlertas() {
+    if (!regrasEdicaoAtual.length) return;
+    regrasEdicaoAtual.forEach(regra => {
+        const idComp = regra.id_componente;
+        const chk = document.getElementById(`chk_regra_${idComp}`);
+        const inpMod = document.getElementById(`ipt_regra_mod_${idComp}`);
+        const inpCrit = document.getElementById(`ipt_regra_crit_${idComp}`);
+        if (chk) {
+            chk.checked = true;
+            atualizarVisualBlocoRegra(chk.closest(".regra-bloco"), true);
+        }
+        if (inpMod) inpMod.value = formatarNumeroInput(regra.alerta_moderado_padrao);
+        if (inpCrit) inpCrit.value = formatarNumeroInput(regra.alerta_critico_padrao);
+    });
+    atualizarEstadoCheckboxesCategorias();
+}
+
+function renderizarRegrasNoModal(regras) {
+    const container = document.getElementById("listaRegrasAlertas");
+    if (!container) return;
+
+    if (!Array.isArray(regras) || !regras.length) {
+        container.innerHTML = `<p class="regras-carregando">Nenhuma métrica de alerta cadastrada no catálogo do banco.</p>`;
+        atualizarEstadoCheckboxesCategorias();
+        return;
+    }
+
+    const grupos = new Map();
+    CATEGORIAS_ALERTA.forEach(c => grupos.set(c.chave, []));
+    regras.forEach(regra => {
+        const cat = classificarCategoriaComponente(regra.nome);
+        if (!grupos.has(cat)) grupos.set("outros", []);
+        grupos.get(cat).push(regra);
+    });
+
+    const partes = [];
+    CATEGORIAS_ALERTA.forEach(catInfo => {
+        const lista = grupos.get(catInfo.chave) || [];
+        if (!lista.length) return;
+
+        const blocosHtml = lista.map(regra => {
+            const idComp = Number(regra.id_componente);
+            const ativo = Boolean(regra.ativo);
+            const unidade = escaparHtml(regra.unidade_medida || "");
+            const badgeInvertida = regra.invertida
+                ? `<span class="regra-invertida" title="Dispara alerta quando o valor cai abaixo do limite">Alerta quando ≤</span>`
+                : "";
+
+            return `
+                <div class="regra-bloco ${ativo ? "" : "regra-inativa"}" data-regra-id="${idComp}">
+                    <div class="regra-topo">
+                        <div class="regra-info">
+                            <span class="regra-titulo">${escaparHtml(regra.nome)}</span>
+                            <span class="regra-subtitulo">${escaparHtml(regra.metrica || "")}</span>
+                        </div>
+                        <div class="regra-controles">
+                            ${badgeInvertida}
+                            <span class="regra-unidade">${unidade}</span>
+                            <label class="regra-toggle" title="Ativar ou desativar este alerta">
+                                <input type="checkbox"
+                                       id="chk_regra_${idComp}"
+                                       data-regra-ativo="${idComp}"
+                                       data-categoria="${catInfo.chave}"
+                                       ${ativo ? "checked" : ""}>
+                                <span>Ativo</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="label-atencao" for="ipt_regra_mod_${idComp}">Atenção (${unidade}):</label>
+                            <input type="number"
+                                   step="any"
+                                   min="0"
+                                   id="ipt_regra_mod_${idComp}"
+                                   value="${formatarNumeroInput(regra.alerta_moderado)}"
+                                   placeholder="Padrão: ${formatarNumeroInput(regra.alerta_moderado_padrao)}"
+                                   ${ativo ? "" : "disabled"}>
+                        </div>
+                        <div class="form-group">
+                            <label class="label-critico" for="ipt_regra_crit_${idComp}">Crítico (${unidade}):</label>
+                            <input type="number"
+                                   step="any"
+                                   min="0"
+                                   id="ipt_regra_crit_${idComp}"
+                                   value="${formatarNumeroInput(regra.alerta_critico)}"
+                                   placeholder="Padrão: ${formatarNumeroInput(regra.alerta_critico_padrao)}"
+                                   ${ativo ? "" : "disabled"}>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        partes.push(`
+            <div class="grupo-alertas" data-grupo-categoria="${catInfo.chave}">
+                <div class="grupo-alertas-titulo">${escaparHtml(catInfo.titulo)} (${lista.length})</div>
+                ${blocosHtml}
+            </div>
+        `);
+    });
+
+    container.innerHTML = partes.join("");
+
+    container.querySelectorAll("input[data-regra-ativo]").forEach(chk => {
+        chk.addEventListener("change", () => {
+            atualizarVisualBlocoRegra(chk.closest(".regra-bloco"), chk.checked);
+            atualizarEstadoCheckboxesCategorias();
+        });
+    });
+
+    atualizarEstadoCheckboxesCategorias();
+}
+
+async function prepararEdicao(idDaInstanciaClicada) {
+    if (document.body.classList.contains("sem-permissao-edicao") ||
         (window.permissoesUsuario && !window.permissoesUsuario.includes(2))) {
         alert("Acesso restrito: seu grupo não possui permissão para customizar servidores.");
         return;
     }
 
-    var nomeVar = document.getElementById('ipt_nome').value;
-    var identificadorVar = document.getElementById('ipt_identificador').value;
-    var descricaoVar = document.getElementById('ipt_descricao').value;
+    idInstanciaAtual = idDaInstanciaClicada;
+    regrasEdicaoAtual = [];
+
+    const containerRegras = document.getElementById("listaRegrasAlertas");
+    const resumo = document.getElementById("resumoRegrasAlertas");
+    if (containerRegras) {
+        containerRegras.innerHTML = `<p class="regras-carregando">Carregando dados e regras de alerta da instância...</p>`;
+    }
+    if (resumo) resumo.textContent = "Carregando métricas...";
+
+    abrirModal();
+
+    try {
+        const resposta = await fetch(`/instancia/detalhes/${encodeURIComponent(idInstanciaAtual)}`, {
+            cache: "no-store"
+        });
+        if (!resposta.ok) {
+            const dadosErro = await resposta.json().catch(() => ({}));
+            throw new Error(dadosErro.erro || "Não foi possível carregar os dados do servidor.");
+        }
+
+        const dados = await resposta.json();
+        const inst = dados.instancia || {};
+        document.getElementById("ipt_nome").value = inst.nome || "";
+        document.getElementById("ipt_identificador").value = inst.identificador || "";
+        document.getElementById("ipt_descricao").value = inst.descricao || "";
+
+        regrasEdicaoAtual = Array.isArray(dados.regras) ? dados.regras : [];
+        renderizarRegrasNoModal(regrasEdicaoAtual);
+    } catch (erro) {
+        console.error("Erro ao carregar edição da instância:", erro);
+        if (containerRegras) {
+            containerRegras.innerHTML = `<p class="regras-carregando">${escaparHtml(erro.message || "Erro ao carregar regras de alerta.")}</p>`;
+        }
+        if (resumo) resumo.textContent = "Erro ao carregar";
+    }
+}
+
+async function salvarEdicao() {
+    if (document.body.classList.contains("sem-permissao-edicao") ||
+        (window.permissoesUsuario && !window.permissoesUsuario.includes(2))) {
+        alert("Acesso restrito: seu grupo não possui permissão para customizar servidores.");
+        return;
+    }
+
+    const nomeVar = (document.getElementById("ipt_nome").value || "").trim();
+    const identificadorVar = (document.getElementById("ipt_identificador").value || "").trim();
+    const descricaoVar = (document.getElementById("ipt_descricao").value || "").trim();
 
     if (idInstanciaAtual == null) {
         alert("Erro: Nenhuma instância selecionada para edição.");
         return;
     }
+    if (!nomeVar) {
+        alert("Informe o nome do servidor.");
+        return;
+    }
+    if (!identificadorVar) {
+        alert("Informe o identificador do servidor.");
+        return;
+    }
 
-    fetch(`/instancia/editar/${idInstanciaAtual}`, {
-        method: "PUT",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            nomeServer: nomeVar,
-            identificadorServer: identificadorVar,
-            descricaoServer: descricaoVar
-        })
-    }).then(function (resposta) {
-        if (resposta.ok) {
-            alert("Servidor atualizado com sucesso!");
-            fecharModal();
-            window.location.reload(); 
-        } else {
-            alert("Erro ao atualizar o servidor.");
+    const regrasServer = [];
+    for (const regra of regrasEdicaoAtual) {
+        const idComp = Number(regra.id_componente);
+        const chk = document.getElementById(`chk_regra_${idComp}`);
+        const inpMod = document.getElementById(`ipt_regra_mod_${idComp}`);
+        const inpCrit = document.getElementById(`ipt_regra_crit_${idComp}`);
+
+        const ativo = chk ? chk.checked : true;
+        const moderado = Number(String(inpMod ? inpMod.value : "").replace(",", "."));
+        const critico = Number(String(inpCrit ? inpCrit.value : "").replace(",", "."));
+
+        if (!Number.isFinite(moderado) || moderado < 0 || !Number.isFinite(critico) || critico < 0) {
+            alert(`Preencha valores numéricos válidos (>= 0) para "${regra.nome}".`);
+            if (inpMod) inpMod.focus();
+            return;
         }
-    }).catch(function (erro) {
-        console.log("Erro no fetch de edição: ", erro);
-    });
+
+        if (regra.invertida) {
+            if (critico >= moderado) {
+                alert(`Em "${regra.nome}", o valor de Atenção (${moderado}) deve ser maior que o Crítico (${critico}), pois o alerta dispara quando cai abaixo do limite.`);
+                if (inpCrit) inpCrit.focus();
+                return;
+            }
+        } else {
+            if (critico <= moderado) {
+                alert(`Em "${regra.nome}", o valor Crítico (${critico}) deve ser maior que o de Atenção (${moderado}).`);
+                if (inpCrit) inpCrit.focus();
+                return;
+            }
+        }
+
+        regrasServer.push({
+            fk_componente: idComp,
+            alerta_moderado: moderado,
+            alerta_critico: critico,
+            ativo: ativo
+        });
+    }
+
+    const botaoSalvar = document.getElementById("btnSalvarEdicao");
+    const textoOriginal = botaoSalvar ? botaoSalvar.textContent : "Guardar Alterações";
+    if (botaoSalvar) {
+        botaoSalvar.disabled = true;
+        botaoSalvar.textContent = "Salvando...";
+    }
+
+    try {
+        const resposta = await fetch(`/instancia/editar/${encodeURIComponent(idInstanciaAtual)}`, {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                nomeServer: nomeVar,
+                identificadorServer: identificadorVar,
+                descricaoServer: descricaoVar,
+                regrasServer: regrasServer
+            })
+        });
+
+        const dados = await resposta.json().catch(() => ({}));
+        if (resposta.ok) {
+            alert(dados.mensagem || "Servidor e regras de alerta atualizados com sucesso!");
+            fecharModal();
+            window.location.reload();
+        } else {
+            alert(dados.erro || "Erro ao atualizar o servidor.");
+        }
+    } catch (erro) {
+        console.error("Erro no fetch de edição: ", erro);
+        alert("Erro de conexão ao salvar as alterações do servidor.");
+    } finally {
+        if (botaoSalvar) {
+            botaoSalvar.disabled = false;
+            botaoSalvar.textContent = textoOriginal;
+        }
+    }
 }
