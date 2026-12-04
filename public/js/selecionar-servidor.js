@@ -83,9 +83,6 @@ async function listarInstancias() {
                 <div class="icone"><img src="./assets/imgs/server.png" alt=""></div>
                 <div class="texto"><div class="titulo-status"><h3></h3><span class="status"></span></div><p></p><small></small></div>
                 <div class="card-acoes">
-                  <button type="button" class="btn-relatorio-pdf" title="Baixar retrospectiva dos últimos 30 dias em PDF">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg><span>Relatório 30d (PDF)</span>
-                  </button>
                   <a class="botao" aria-label="Abrir dashboard"><img src="./assets/imgs/arrow-right.png" alt=""></a>
                 </div>`;
             card.querySelector(".icone").classList.add(cor);
@@ -97,9 +94,6 @@ async function listarInstancias() {
             card.querySelector("p").textContent = instancia.descricao || "Nenhuma descrição definida ainda.";
             card.querySelector("small").textContent = dados ? `Última captura: ${new Date(dados.captura).toLocaleString("pt-BR")} · Status online desconhecido` : "Status online desconhecido";
             if (podeEditar) card.querySelector(".btn-editar").addEventListener("click", () => prepararEdicao(instancia.id_instancia));
-            card.querySelector(".btn-relatorio-pdf").addEventListener("click", function () {
-                gerarRelatorioMensalPDF(instancia.id_instancia, nome, this);
-            });
             const link = card.querySelector("a.botao");
             link.href = `dashboard/dashboard-geral.html?identificador=${encodeURIComponent(instancia.identificador)}`;
             link.addEventListener("click", () => {
