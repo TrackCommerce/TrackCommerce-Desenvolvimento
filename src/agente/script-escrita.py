@@ -18,12 +18,11 @@ import uuid
 import math
 import random
 
-# Importação do dotenv para carregamento de configurações do arquivo .env
+# Importação opcional do dotenv (evita exigir .env nas máquinas monitoradas)
 try:
     from dotenv import load_dotenv
-except ImportError as erro:
-    print(f"\n{'=' * 100}\nErro ao carregar a biblioteca python-dotenv: {erro}\nInstale com: pip install python-dotenv\n{'=' * 100}")
-    sys.exit(1)
+except ImportError:
+    load_dotenv = None
 
 # Bibliotecas externas
 try:
@@ -67,22 +66,29 @@ def diretorio_aplicacao():
 DIR_APP = diretorio_aplicacao()
 os.chdir(DIR_APP)
 
-# Carrega as variáveis do arquivo .env localizado no diretório da aplicação
+# Carrega variáveis opcionais de .env se o arquivo e python-dotenv estiverem presentes
 caminho_env = os.path.join(DIR_APP, ".env")
-load_dotenv(dotenv_path=caminho_env)
+if load_dotenv is not None and os.path.isfile(caminho_env):
+    load_dotenv(dotenv_path=caminho_env)
 
-# Estes valores são preenchidos pela API no momento do download (podem ser sobrescritos no .env).
+# Estes valores são preenchidos pela API no momento do download (podem ser sobrescritos no ambiente).
 _TOKEN_INSTALACAO_PADRAO = "__TRACKCOMMERCE_TOKEN__"
 _API_BASE_URL_PADRAO = "__TRACKCOMMERCE_API_URL__"
 _AWS_BUCKET_BRONZE_PADRAO = "__TRACKCOMMERCE_AWS_BUCKET_BRONZE__"
 _AWS_REGION_PADRAO = "__TRACKCOMMERCE_AWS_REGION__"
 _AWS_ENVIAR_PADRAO = "__TRACKCOMMERCE_AWS_ENVIAR__"
+_AWS_ACCESS_KEY_ID_PADRAO = "__TRACKCOMMERCE_AWS_ACCESS_KEY_ID__"
+_AWS_SECRET_ACCESS_KEY_PADRAO = "__TRACKCOMMERCE_AWS_SECRET_ACCESS_KEY__"
+_AWS_SESSION_TOKEN_PADRAO = "__TRACKCOMMERCE_AWS_SESSION_TOKEN__"
 
 _token_embed = "" if _TOKEN_INSTALACAO_PADRAO.startswith("__") else _TOKEN_INSTALACAO_PADRAO
 _api_embed = "" if _API_BASE_URL_PADRAO.startswith("__") else _API_BASE_URL_PADRAO
 _bucket_bronze_embed = "" if _AWS_BUCKET_BRONZE_PADRAO.startswith("__") else _AWS_BUCKET_BRONZE_PADRAO
 _aws_region_embed = "" if _AWS_REGION_PADRAO.startswith("__") else _AWS_REGION_PADRAO
 _aws_enviar_embed = "" if _AWS_ENVIAR_PADRAO.startswith("__") else _AWS_ENVIAR_PADRAO
+_aws_access_key_id_embed = "" if _AWS_ACCESS_KEY_ID_PADRAO.startswith("__") else _AWS_ACCESS_KEY_ID_PADRAO
+_aws_secret_access_key_embed = "" if _AWS_SECRET_ACCESS_KEY_PADRAO.startswith("__") else _AWS_SECRET_ACCESS_KEY_PADRAO
+_aws_session_token_embed = "" if _AWS_SESSION_TOKEN_PADRAO.startswith("__") else _AWS_SESSION_TOKEN_PADRAO
 
 TOKEN_INSTALACAO = (os.getenv("TOKEN_INSTALACAO", "").strip() or _token_embed).strip()
 API_BASE_URL = (os.getenv("API_BASE_URL", "").strip() or _api_embed or "http://localhost:3333").rstrip("/")
@@ -113,9 +119,9 @@ regiao_instancia = _regiao_detectada or "Desconhecida"
 
 AWS_ENVIAR = (os.getenv("AWS_ENVIAR", "").strip() or _aws_enviar_embed or "False").lower() in ("true", "1", "t", "yes")
 AWS_REGION = os.getenv("AWS_REGION", "").strip() or _aws_region_embed or _regiao_detectada or "us-east-1"
-AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
-AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
-AWS_SESSION_TOKEN = os.getenv("AWS_SESSION_TOKEN", "").strip()
+AWS_ACCESS_KEY_ID = (os.getenv("AWS_ACCESS_KEY_ID", "").strip() or _aws_access_key_id_embed).strip()
+AWS_SECRET_ACCESS_KEY = (os.getenv("AWS_SECRET_ACCESS_KEY", "").strip() or _aws_secret_access_key_embed).strip()
+AWS_SESSION_TOKEN = (os.getenv("AWS_SESSION_TOKEN", "").strip() or _aws_session_token_embed).strip()
 INTERVALO_UPLOAD_S = max(30, int(os.getenv("INTERVALO_UPLOAD_S", "180")))
 AWS_BUCKET_BRONZE = (os.getenv("AWS_BUCKET_BRONZE", "").strip() or _bucket_bronze_embed).strip()
 DECLARED_MONTHLY_COST = None
@@ -282,7 +288,7 @@ def get_machineUUID():
 def ativar_agente(identificador):
     """Cadastra ou reativa esta máquina antes de iniciar a coleta."""
     if not TOKEN_INSTALACAO:
-        print("TOKEN_INSTALACAO não foi informado no arquivo .env.")
+        print("TOKEN_INSTALACAO não foi configurado no agente ou no ambiente.")
         return None
 
     dados = json.dumps({
