@@ -30,14 +30,28 @@ function renderizarGrafico(metrica) {
   const unidade = rede ? 'MB/m' : '%';
   document.getElementById('historico-descricao').textContent = servidorAtual.simulado
     ? 'Evolução simulada dos recursos; horários ilustrativos.'
-    : 'Evolução dos recursos nas capturas recebidas.';
-  const series = rede
+    : 'Última captura de cada intervalo de 5 minutos.';
+  const seriesOriginais = rede
     ? [
         { label: 'Recebido (Download)', data: servidorAtual.rede.volumeDownloadGrafico, cor: '#347cff' },
         { label: 'Enviado (Upload)', data: servidorAtual.rede.volumeUploadGrafico, cor: '#ff9000' }
       ]
     : [{ label: metrica === 'disco' ? 'Disco' : metrica.toUpperCase(), data: servidorAtual[metrica].evolucao, cor: '#347cff' }];
-  const total = series[0].data.length;
+  // Mantém a captura mais recente de cada intervalo, sem inventar dados ausentes.
+  const intervalos = new Map();
+  (servidorAtual.historicoDatas || []).forEach((data, indice) => {
+    const instante = new Date(data).getTime();
+    if (!Number.isFinite(instante)) return;
+    const intervalo = Math.floor(instante / 300000);
+    const anterior = intervalos.get(intervalo);
+    if (!anterior || instante >= anterior.instante) intervalos.set(intervalo, { indice, instante });
+  });
+  const pontos = [...intervalos.values()].sort((a, b) => a.instante - b.instante);
+  const series = seriesOriginais.map(serie => ({
+    ...serie,
+    data: pontos.map(ponto => serie.data[ponto.indice])
+  }));
+  const total = pontos.length;
   if (!total) document.getElementById('historico-descricao').textContent = 'Nenhum dado de histórico recebido.';
   // Os limites em MB/m são ilustrativos, assim como as séries de rede.
   const limites = { cpu: [80, 90], ram: [75, 85], disco: [80, 90], rede: [100, 150] }[metrica];
@@ -52,10 +66,7 @@ function renderizarGrafico(metrica) {
   graficoHistorico = new Chart(document.getElementById('grafico-historico'), {
     type: 'line',
     data: {
-      labels: servidorAtual.historicoDatas ? servidorAtual.historicoDatas.map(data => new Date(data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : Array.from({ length: total }, (_, i) => {
-        const minutos = (16 * 60 + Math.round(i * (22 * 60 + 30) / Math.max(total - 1, 1))) % (24 * 60);
-        return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
-      }),
+      labels: pontos.map(ponto => new Date(ponto.instante).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })),
       datasets: [...series.map(serie => ({
         label: serie.label, data: serie.data, borderColor: serie.cor,
         backgroundColor: serie.cor === '#347cff' ? 'rgba(52, 124, 255, .08)' : 'rgba(255, 144, 0, .06)',
@@ -117,8 +128,9 @@ function renderizarDashboardGeral() {
       barra.className = saude.classe || '';
     }
   });
-  document.getElementById('rede-download').textContent = `${servidorAtual.rede.volumeDownload} MB/m`;
-  document.getElementById('rede-upload').textContent = `${servidorAtual.rede.volumeUpload} MB/m`;
+  const formatarTrafego = valor => `${valor.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MB/m`;
+  document.getElementById('rede-download').textContent = formatarTrafego(servidorAtual.rede.volumeDownload);
+  document.getElementById('rede-upload').textContent = formatarTrafego(servidorAtual.rede.volumeUpload);
   
   renderizarGrafico(metricaAtual);
   renderizarCapacidades();
@@ -177,9 +189,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('busca-processo')
         .addEventListener('input', () => { if (servidorAtual) renderizarProcessos(); });
-
-    document.getElementById('btn-atualizar')
-        .addEventListener('click', carregarDashboardLocal);
 
     renderizarDashboardGeral();
 
