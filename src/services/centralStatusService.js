@@ -159,8 +159,11 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
             var dtFimEfetivo;
 
             if (!instAtiva) {
-                // Instância com ativo = 0: não mantém nem abre alertas/downtimes; eventos sem fim fecham.
-                dtFimEfetivo = dtFimOriginal || dtInicio;
+                // Instância com ativo = 0: contabiliza apenas histórico já encerrado (com DataFimAlerta).
+                if (!dtFimOriginal) {
+                    return;
+                }
+                dtFimEfetivo = dtFimOriginal;
             } else {
                 emAberto = !dtFimOriginal;
                 dtFimEfetivo = dtFimOriginal || referencia;
@@ -170,14 +173,9 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
                 return;
             }
 
-            // Contagem por bucket temporal: permanece aberto do início até o encerramento (ou ativo = 0)
-            var ultimoIdx = buckets.length - 1;
+            // Contagem por bucket temporal: permanece aberto do início até o encerramento
             for (var idx = 0; idx < buckets.length; idx++) {
                 var b = buckets[idx];
-                // Se a instância ficou com ativo = 0 com alerta sem fim, encerra no período atual
-                if (!instAtiva && !dtFimOriginal && idx === ultimoIdx) {
-                    continue;
-                }
                 if (dtInicio <= b.fim && dtFimEfetivo >= b.inicio) {
                     if (ehDowntime) {
                         serieDowntimes[idx] += 1;

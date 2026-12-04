@@ -92,11 +92,13 @@ function formatarDuracao(minutos) {
 }
 
 function categorizarComponente(nomeComponente) {
-    var txt = String(nomeComponente || "").toLowerCase();
-    if (/rede|lat[eê]ncia|conex|download|upload|globalping|downtime/.test(txt)) return "rede";
+    var txt = String(nomeComponente || "").trim().toLowerCase();
+    if (!txt) return "cpu";
+    if (txt === "instancia" || /downtime/.test(txt)) return "downtime";
     if (/disco|armazenamento|leitura|escrita|\bhd\b|\bssd\b|iops/.test(txt)) return "disco";
     if (/\bram\b|mem[oó]ria|swap/.test(txt)) return "ram";
-    if (/cpu|processamento|\bload\b/.test(txt)) return "cpu";
+    if (/cpu|processamento|\bload\b|iowait/.test(txt)) return "cpu";
+    if (/rede|lat[eê]ncia|conex|download|upload|globalping|ping|pacote|established/.test(txt)) return "rede";
     return "cpu";
 }
 
@@ -112,14 +114,25 @@ function derivarTipoAlerta(componente, tipoAlerta) {
     var upper = String(tipoAlerta || "").toUpperCase();
     var comp = String(componente || "").toLowerCase();
     if (upper === "POSSIVEL_DOWNTIME") return "Possível indisponibilidade";
+    if (/iowait/.test(comp)) return "Espera de I/O (CPU) elevada";
+    if (/load/.test(comp)) return "Load Average elevado";
     if (/cpu|processamento/.test(comp)) return upper === "CRITICO" ? "Sobrecarga de CPU" : "Pico de uso de CPU";
+    if (/swap.*pagina|pagina/.test(comp)) return "Paginação de Swap elevada";
+    if (/swap/.test(comp)) return upper === "CRITICO" ? "Uso crítico de Swap" : "Uso elevado de Swap";
     if (/ram|mem[oó]ria/.test(comp)) return upper === "CRITICO" ? "Uso crítico de RAM" : "Uso elevado de RAM";
+    if (/disco.*lat[eê]ncia|lat[eê]ncia.*disco/.test(comp)) return "Latência de disco elevada";
+    if (/iops/.test(comp)) return "IOPS de disco elevado";
     if (/leitura/.test(comp)) return "I/O de leitura elevado";
     if (/escrita/.test(comp)) return "I/O de escrita elevado";
     if (/disco|armazenamento/.test(comp)) return "Espaço em disco elevado";
+    if (/established/.test(comp)) return "Queda na taxa de conexões ESTABLISHED";
+    if (/perda.*pacote.*extern/.test(comp)) return "Perda de pacotes externa";
+    if (/perda.*pacote/.test(comp)) return "Perda de pacotes local";
+    if (/pacote.*download/.test(comp)) return "Alto volume de pacotes de download";
+    if (/pacote.*upload/.test(comp)) return "Alto volume de pacotes de upload";
     if (/download/.test(comp)) return "Alto tráfego de download";
     if (/upload/.test(comp)) return "Alto tráfego de upload";
-    if (/lat[eê]ncia/.test(comp)) return "Pico de latência";
+    if (/ping|lat[eê]ncia/.test(comp)) return "Pico de latência";
     if (/rede/.test(comp)) return "Anomalia de rede";
     return componente || "Alerta de monitoramento";
 }
@@ -297,9 +310,14 @@ async function lerJsonDoS3OuLocal(chavesS3, caminhoLocalOpcional, chaveCache) {
     return resultado.dados;
 }
 
-function montarChavesAlertas(idEmpresa) {
-    var prefixo = (process.env.AWS_GOLD_PREFIX || process.env.GOLD_PREFIX || "track-commerce/gold")
+function obterPrefixoGoldConfigurado() {
+    return (process.env.AWS_GOLD_PREFIX || process.env.GOLD_PREFIX || "")
+        .trim()
         .replace(/^\/+|\/+$/g, "");
+}
+
+function montarChavesAlertas(idEmpresa) {
+    var prefixo = obterPrefixoGoldConfigurado();
     var chaveCustom = (process.env.ALERTAS_S3_KEY || "").trim();
     var chaves = [];
 
@@ -308,15 +326,23 @@ function montarChavesAlertas(idEmpresa) {
         if (chaveCustom) {
             chaves.push(chaveCustom.replace(/\{empresa\}/g, emp));
         }
-        if (prefixo) chaves.push(`${prefixo}/${emp}/alertas.json`);
+        if (prefixo) {
+            chaves.push(`${prefixo}/${emp}/alertas.json`);
+        }
         chaves.push(`${emp}/alertas.json`);
-        chaves.push(`track-commerce/gold/${emp}/alertas.json`);
-    } else if (chaveCustom) {
-        chaves.push(chaveCustom);
+        if (prefixo !== "track-commerce/gold") {
+            chaves.push(`track-commerce/gold/${emp}/alertas.json`);
+        }
+        return deduplicarLista(chaves);
     }
 
+    if (chaveCustom) {
+        chaves.push(chaveCustom);
+    }
+    if (prefixo) {
+        chaves.push(`${prefixo}/alertas.json`);
+    }
     chaves.push("alertas.json");
-    if (prefixo) chaves.push(`${prefixo}/alertas.json`);
     return deduplicarLista(chaves);
 }
 
@@ -361,22 +387,30 @@ async function lerAtualInstancia(idEmpresa, identificador) {
     return lerJsonDoS3OuLocal(chaves, local, `atual_${emp}_${idNorm}`);
 }
 
-async function lerPricingEmpresaDetalhado(idEmpresa, opcoes) {
+function montarChavesPricing(idEmpresa) {
     var emp = String(idEmpresa).trim();
-    var prefixo = (process.env.AWS_GOLD_PREFIX || process.env.GOLD_PREFIX || "").replace(/^\/+|\/+$/g, "");
-    var chaves = [`${emp}/pricing_history.json`];
+    var prefixo = obterPrefixoGoldConfigurado();
+    var chaves = [];
     if (prefixo) {
         chaves.push(`${prefixo}/${emp}/pricing_history.json`);
     }
-    chaves.push(`track-commerce/gold/${emp}/pricing_history.json`);
+    chaves.push(`${emp}/pricing_history.json`);
+    if (prefixo !== "track-commerce/gold") {
+        chaves.push(`track-commerce/gold/${emp}/pricing_history.json`);
+    }
+    return deduplicarLista(chaves);
+}
 
+async function lerPricingEmpresaDetalhado(idEmpresa, opcoes) {
+    var emp = String(idEmpresa).trim();
+    var chaves = montarChavesPricing(emp);
     var local = path.resolve(__dirname, `../../../TrackCommerce-Captura/track-commerce/gold/${emp}/pricing_history.json`);
     return lerJsonDoS3OuLocalDetalhado(chaves, local, `pricing_${emp}`, opcoes);
 }
 
 async function lerPricingEmpresa(idEmpresa) {
-    var emp = String(idEmpresa);
-    var chaves = [`${emp}/pricing_history.json`];
+    var emp = String(idEmpresa).trim();
+    var chaves = montarChavesPricing(emp);
     var local = path.resolve(__dirname, `../../../TrackCommerce-Captura/track-commerce/gold/${emp}/pricing_history.json`);
     return lerJsonDoS3OuLocal(chaves, local, `pricing_${emp}`);
 }
@@ -428,11 +462,15 @@ function adaptarAlertasEmpresa(alertasJson, instancias, periodo, agora) {
             var sobrepoeJanela = dtInicio >= inicioJanela || (dtFim && dtFim >= inicioJanela) || emAberto;
             if (!sobrepoeJanela) return;
 
-            var categoria = categorizarComponente(item.ComponenteEmAlerta);
-            var severidade = mapearSeveridade(item.Tipo_alerta);
+            var tipoUpper = String(item.Tipo_alerta || "").toUpperCase();
+            var categoria = tipoUpper === "POSSIVEL_DOWNTIME"
+                ? "downtime"
+                : categorizarComponente(item.ComponenteEmAlerta);
+            var severidade = mapearSeveridade(tipoUpper);
             var status = emAberto ? "Pendente" : "Resolvido";
             var fimEfetivo = dtFim || referencia;
             var duracaoMin = Math.max(0, (fimEfetivo.getTime() - dtInicio.getTime()) / 60000);
+            var nomeCategoria = (MAPA_CATEGORIAS[categoria] && MAPA_CATEGORIAS[categoria].nome) || "Instância";
 
             listaBruta.push({
                 idInstancia: inst.id_instancia,
@@ -445,7 +483,7 @@ function adaptarAlertasEmpresa(alertasJson, instancias, periodo, agora) {
                 duracaoTexto: emAberto ? `${formatarDuracao(duracaoMin)} (em aberto)` : formatarDuracao(duracaoMin),
                 servidor: inst.nome,
                 componenteOriginal: item.ComponenteEmAlerta || "Desconhecido",
-                componente: item.ComponenteEmAlerta || MAPA_CATEGORIAS[categoria].nome,
+                componente: item.ComponenteEmAlerta || nomeCategoria,
                 categoria: categoria,
                 tipo: derivarTipoAlerta(item.ComponenteEmAlerta, item.Tipo_alerta),
                 severidade: severidade,
@@ -481,6 +519,7 @@ function adaptarAlertasEmpresa(alertasJson, instancias, periodo, agora) {
     var resolvidos = total - abertos;
     var reincidentes = alertas.filter(function (a) { return a.reincidente; }).length;
 
+    var totalCategorias = alertas.filter(function (a) { return Boolean(MAPA_CATEGORIAS[a.categoria]); }).length;
     var distribuicao = CATEGORIAS.map(function (cat) {
         var qtd = alertas.filter(function (a) { return a.categoria === cat.chave; }).length;
         return {
@@ -488,7 +527,7 @@ function adaptarAlertasEmpresa(alertasJson, instancias, periodo, agora) {
             nome: cat.nome,
             cor: cat.corHex,
             quantidade: qtd,
-            porcentagem: total > 0 ? Math.round((qtd / total) * 100) : 0
+            porcentagem: totalCategorias > 0 ? Math.round((qtd / totalCategorias) * 100) : 0
         };
     });
 

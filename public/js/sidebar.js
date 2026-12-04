@@ -393,6 +393,7 @@ async function aplicarControleDeAcesso() {
 
         const ehCentral = href.includes("central-status");
         const ehPainel = texto.includes("painel") || href.includes("selecionar-servidor");
+        const ehAlertas = href.includes("alertas.html") || texto === "alertas";
         const ehCadastroServidores = texto.includes("cadastro de servidores") || href.includes("cadastro-instancia") || href.includes("lista-instancia");
         const ehPermissoesGrupos = texto.includes("permissões de grupos") || texto.includes("permissoes de grupos") || href.includes("permissoes.html");
         const ehCadastroFuncionarios = texto.includes("cadastro de funcionários") || texto.includes("cadastro de funcionarios") || href.includes("registrofunc.html");
@@ -400,6 +401,15 @@ async function aplicarControleDeAcesso() {
         if (ehCentral && !ehGestor) {
             item.classList.add("bloqueado");
             item.style.setProperty("display", "none", "important");
+        }
+
+        // Regra do Gestor: acesso restrito apenas a Central, Cadastro de Servidores e Cadastro de Funcionários
+        if (ehGestor) {
+            if (ehPainel || ehAlertas || ehPermissoesGrupos) {
+                item.classList.add("bloqueado");
+                item.style.setProperty("display", "none", "important");
+            }
+            return;
         }
 
         // Regra: Apenas fk_cargo == 1 (Administrador) tem acesso ao gerenciamento de usuário
@@ -423,8 +433,20 @@ async function aplicarControleDeAcesso() {
 
     // 2. Bloqueio de rota direta
     if (idUsuario) {
+        const estaNoPainelOuDashboard = pathname.endsWith("selecionar-servidor.html") || pathname.includes("/dashboard/") || pathname.endsWith("dashboard-especifica.html");
+        const estaEmAlertas = pathname.endsWith("alertas.html");
+        const estaEmPermissoes = pathname.endsWith("permissoes.html");
+
+        // Bloqueio específico do Gestor: apenas central-status, cadastro de instância e cadastro de funcionário
+        if (ehGestor && (estaNoPainelOuDashboard || estaEmAlertas || estaEmPermissoes)) {
+            alert("Acesso restrito: o Gestor de Infraestrutura possui acesso apenas à Central de Status, Cadastro de Servidores e Cadastro de Funcionários.");
+            const destinoCentral = isSubdir ? "../central-status.html" : "central-status.html";
+            window.location.href = destinoCentral;
+            return;
+        }
+
         // Bloqueio das telas de gerenciamento de usuário se não for Administrador (fk_cargo == 1)
-        const estaEmGerenciamentoUsuario = pathname.endsWith("permissoes.html") || pathname.endsWith("registrofunc.html");
+        const estaEmGerenciamentoUsuario = estaEmPermissoes || pathname.endsWith("registrofunc.html");
         if (!ehAdmin && estaEmGerenciamentoUsuario) {
             alert("Acesso negado: apenas administradores (cargo Administrador) possuem acesso ao gerenciamento de usuários e grupos.");
             const destino = temPermissao1 ? "selecionar-servidor.html" : "alertas.html";
@@ -433,7 +455,6 @@ async function aplicarControleDeAcesso() {
         }
 
         // Bloqueio se não tem permissão 1
-        const estaNoPainelOuDashboard = pathname.endsWith("selecionar-servidor.html") || pathname.includes("/dashboard/") || pathname.endsWith("dashboard-especifica.html");
         if (!temPermissao1 && estaNoPainelOuDashboard) {
             alert("Acesso negado: seu cargo não possui permissão de visualização do Painel/Dashboards.");
             const destino = isSubdir ? "../alertas.html" : "alertas.html";

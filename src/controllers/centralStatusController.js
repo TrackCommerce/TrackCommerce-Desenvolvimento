@@ -107,7 +107,8 @@ async function obterDados(req, res) {
     var resAlertas = { ok: false, dados: null, erro: "Falha ao ler alertas no Bucket Gold.", origem: null };
     try {
         resAlertas = await alertasS3Service.lerAlertasEmpresaDetalhado(idEmpresa, {
-            forcarAtualizacao: forcarAtualizacao
+            forcarAtualizacao: forcarAtualizacao,
+            permitirFallbackLocal: true
         });
     } catch (erroAlertas) {
         console.error("[centralStatusController] Erro ao ler alertas.json em RAM:", erroAlertas.message || erroAlertas);
@@ -122,7 +123,8 @@ async function obterDados(req, res) {
     var resPricing = { ok: false, dados: null, erro: "Falha ao ler precificação no Bucket Gold.", origem: null };
     try {
         resPricing = await alertasS3Service.lerPricingEmpresaDetalhado(idEmpresa, {
-            forcarAtualizacao: forcarAtualizacao
+            forcarAtualizacao: forcarAtualizacao,
+            permitirFallbackLocal: true
         });
     } catch (erroPricing) {
         console.error("[centralStatusController] Erro ao ler pricing_history.json em RAM:", erroPricing.message || erroPricing);
