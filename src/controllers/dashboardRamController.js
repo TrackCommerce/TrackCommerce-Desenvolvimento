@@ -50,16 +50,6 @@ try {
             return res.status(404).json({ erro: "Instância não encontrada." });
 }
 
-        if (!inst) {
-            inst = {
-                id_instancia: 1,
-                id_empresa: String(req.query.empresa || "1"),
-                empresa: "Empresa Local",
-                nome: idNorm,
-                identificador: idNorm,
-            };
-        }
-
         var prefixoGold = `${nomeSeguro(inst.id_empresa)}/${nomeSeguro(idNorm)}`;
         var dash = await lerJsonGold(`${prefixoGold}/dashboard.json`);
         if (!dash) {

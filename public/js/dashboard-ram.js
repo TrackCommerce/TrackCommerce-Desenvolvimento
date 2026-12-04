@@ -523,14 +523,12 @@ function obterIdentificadorServidor() {
   return (
     params.get('identificador') ||
     params.get('maquina') ||
+    sessionStorage.getItem('SERVIDOR_SELECIONADO_IDENTIFICADOR') ||
     sessionStorage.getItem('IDENTIFICADOR_INSTANCIA') ||
     sessionStorage.getItem('IDENTIFICADOR_SERVIDOR') ||
-    sessionStorage.getItem('identificadorInstancia') ||
-    sessionStorage.getItem('identificadorServidor') ||
     sessionStorage.getItem('SERVIDOR_SELECIONADO') ||
-    sessionStorage.getItem('maquinaSelecionada') ||
     ''
-  );
+  ).trim();
 }
 
 async function carregarDashboardRAM() {
@@ -540,10 +538,11 @@ async function carregarDashboardRAM() {
     return;
   }
 
-  const rota = `${API_BASE}/api/dashboard/ram?identificador=${encodeURIComponent(identificador)}`;
+  const rota = `/api/dashboard/ram?identificador=${encodeURIComponent(identificador)}`;
 
   try {
     const resposta = await fetch(rota, {
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
     if (!resposta.ok) {
