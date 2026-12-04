@@ -1,4 +1,9 @@
-const API_BASE = window.TRACKCOMMERCE_API || 'http://localhost:3333';
+const API_BASE =
+  window.TRACKCOMMERCE_API ||
+  (window.location.protocol.startsWith('http')
+    ? window.location.origin
+    : 'http://localhost:3333');
+
 const INTERVALO_ATUALIZACAO_MS = 30000; // 30 segundos
 
 let graficoRamInstance = null;
@@ -72,7 +77,7 @@ function criarGraficoProjecao(idCanvas, historico15m, previsao, ramAtualPct) {
   const minsCritico = previsao?.minutos_ate_critico;
   const temProjecaoAlta =
     previsao &&
-    previsao.status !== 'estavel' &&
+    previsao.estado === 'estimado' &&
     minsCritico !== null &&
     minsCritico > 0 &&
     minsCritico <= 240;
@@ -81,16 +86,15 @@ function criarGraficoProjecao(idCanvas, historico15m, previsao, ramAtualPct) {
     ? `+${formatarMinutos(minsCritico).replace('≈ ', '').replace(' ', '')}`
     : '+1h';
 
+  const baseAtual =
+    previsao?.uso_suavizado ?? valoresHistoricos[valoresHistoricos.length - 1] ?? 0;
+
   const valorProjetado = temProjecaoAlta
     ? Number(previsao.projecao_percent ?? 85)
     : Number(
         Math.min(
           100,
-          Math.max(
-            0,
-            (valoresHistoricos[valoresHistoricos.length - 1] ?? 0) +
-              Number(previsao?.taxa_pct_por_hora ?? 0)
-          )
+          Math.max(0, Number(baseAtual) + Number(previsao?.taxa_pct_por_hora ?? 0))
         ).toFixed(1)
       );
 
@@ -185,7 +189,8 @@ function criarGraficoProjecao(idCanvas, historico15m, previsao, ramAtualPct) {
         },
         tooltip: {
           callbacks: {
-            label: (context) => ` ${context.dataset.label}: ${formatarNumeroBR(context.parsed.y, 1)}%`,
+            label: (context) =>
+              ` ${context.dataset.label}: ${formatarNumeroBR(context.parsed.y, 1)}%`,
           },
         },
       },
@@ -333,13 +338,18 @@ function atualizarKPIsEBanner(dados) {
   const swapAtual = dados?.swap?.atual || {};
   const pico = ram.proximo_pico;
 
-  // Cabeçalho: última atualização
+  // Cabeçalho: última atualização e servidor selecionado
   if (dados?.maquina?.ultimo_registro) {
     const hora = formatarHoraLabel(dados.maquina.ultimo_registro);
     definirTexto('#ultima-atualizacao', `Última atualização: ${hora}`);
   }
+  definirTexto(
+    '#server-nome',
+    dados?.maquina?.nome || dados?.maquina?.hostname || dados?.maquina?.identifier || 'Servidor'
+  );
+  definirTexto('#server-regiao', dados?.infra?.ec2_region || dados?.maquina?.os || 'Local');
 
-  // KPI 1: Tempo estimado até o limite
+  // KPI 1: Tempo estimado até o limite (usa previsao.estado da ETL)
   const kpiTempo = document.querySelector('.kpi-highlight');
   if (kpiTempo) {
     kpiTempo.classList.remove('kpi-safe', 'kpi-warning-state', 'kpi-critical-state');
@@ -351,31 +361,47 @@ function atualizarKPIsEBanner(dados) {
       kpiTempo.classList.add('kpi-safe');
     }
   }
-  definirTexto('#kpi-tempo-valor', formatarMinutos(previsao.minutos_ate_critico));
-  definirTexto(
-    '#kpi-tempo-sub',
-    previsao.minutos_ate_critico !== null && previsao.minutos_ate_critico > 0
-      ? 'até atingir 85% (crítico)'
-      : previsao.status === 'critico'
-      ? 'acima do limite crítico (85%)'
-      : 'sem tendência de saturação'
-  );
 
-  // KPI 2: Uso atual de RAM
+  let textoTempo = formatarMinutos(previsao.minutos_ate_critico);
+  let subTempo = 'sem tendência de saturação';
+
+  if (previsao.estado === 'calculando') {
+    textoTempo = 'Calculando...';
+    subTempo = 'aguardando mais amostras';
+  } else if (previsao.estado === 'limite_atingido') {
+    textoTempo = 'Limite atingido';
+    subTempo = 'acima do limite crítico (85%)';
+  } else if (previsao.estado === 'mais_de_24h') {
+    textoTempo = '> 24h';
+    subTempo = 'crescimento lento (< 85% em 24h)';
+  } else if (previsao.estado === 'estimado') {
+    textoTempo = formatarMinutos(previsao.minutos_ate_critico);
+    subTempo = 'até atingir 85% (crítico)';
+  }
+
+  definirTexto('#kpi-tempo-valor', textoTempo);
+  definirTexto('#kpi-tempo-sub', subTempo);
+
+  // KPI 2: Uso atual de RAM (mantendo .kpi-value e .kpi-tag do seu CSS)
   const usoPct = Number(ramAtual.uso_percent ?? 0);
-  definirTexto('#kpi-ram-valor', `${formatarNumeroBR(usoPct, 0)}%`);
+  const elRamValor = document.querySelector('#kpi-ram-valor');
+  if (elRamValor) {
+    elRamValor.textContent = `${formatarNumeroBR(usoPct, 0)}%`;
+    elRamValor.classList.toggle('orange', usoPct >= 70);
+  }
+
   const badgeRam = document.querySelector('#kpi-ram-badge');
   if (badgeRam) {
-    badgeRam.className = 'badge';
+    badgeRam.className = 'kpi-tag';
     if (usoPct >= 85) {
       badgeRam.textContent = 'CRÍTICO';
-      badgeRam.classList.add('badge-critical');
+      badgeRam.classList.add('critical');
     } else if (usoPct >= 70) {
       badgeRam.textContent = 'ATENÇÃO';
-      badgeRam.classList.add('badge-warning');
+      badgeRam.classList.add('warning');
     } else {
       badgeRam.textContent = 'NORMAL';
-      badgeRam.classList.add('badge-normal');
+      badgeRam.classList.add('normal');
     }
   }
 
@@ -397,12 +423,13 @@ function atualizarKPIsEBanner(dados) {
   definirTexto('#kpi-alertas-valor', String(alertas24h.total ?? 0));
   definirTexto(
     '#kpi-alertas-sub',
-    `${alertas24h.atencao ?? 0} de atenção · ${alertas24h.critico ?? 0} crítico`
+    `${alertas24h.atencao ?? 0} de atenção - ${alertas24h.critico ?? 0} crítico`
   );
 
-  // Banner de Próximo Pico
-  const banner = document.querySelector('.alert-banner');
-  if (banner) {
+// Banner de Próximo Pico (preservando .alert-content e .alert-icon)
+  const banner = document.querySelector('#alert-banner');
+  const bannerTexto = document.querySelector('#alert-banner-texto');
+  if (banner && bannerTexto) {
     if (pico && pico.evento) {
       banner.style.display = '';
       const diasTxt =
@@ -411,30 +438,31 @@ function atualizarKPIsEBanner(dados) {
           : pico.dias_restantes === 1
           ? 'amanhã'
           : `em ${pico.dias_restantes} dias`;
-      banner.innerHTML = `<strong>ALERTA DE ALTA DEMANDA:</strong> Próximo pico esperado: <span class="highlight-peak">${pico.evento}, ${pico.data_formatada}</span> - ${diasTxt}`;
+
+      const evento = String(pico.evento || '');
+      const dataFmt = String(pico.data_formatada || '');
+      const dataLimpa =
+        evento && dataFmt.includes(evento.replace('.', '/'))
+          ? dataFmt.replace(/\s*\d{2}\/\d{2}$/, '')
+          : dataFmt;
+      const textoPico = dataLimpa ? `${evento}, ${dataLimpa}` : evento;
+
+      bannerTexto.innerHTML = `Próximo pico esperado: <strong>${textoPico}</strong> · ${diasTxt}`;
     } else {
       banner.style.display = 'none';
     }
   }
 
-  // Pílulas abaixo do gráfico de Swap
-  definirTexto('#pill-swap-out', `Swap-out agora: ${formatarNumeroBR(swapAtual.sout_mb_s ?? 0, 1)} MB/s`);
-  definirTexto('#pill-swap-in', `Swap-in agora: ${formatarNumeroBR(swapAtual.sin_mb_s ?? 0, 1)} MB/s`);
+  // Pílulas abaixo do gráfico de Swap (usa swapAtual.sustentado da ETL)
+  definirTexto('#pill-swap-out', `${formatarNumeroBR(swapAtual.sout_mb_s ?? 0, 1)} MB/s`);
+  definirTexto('#pill-swap-in', `${formatarNumeroBR(swapAtual.sin_mb_s ?? 0, 1)} MB/s`);
 
-  const hist15m = dados?.janelas_15m?.historico_15m || [];
-  let janelasAltas = 0;
-  for (let i = hist15m.length - 1; i >= 0; i--) {
-    if (Number(hist15m[i]?.swap_sout_mb_s ?? 0) >= 1.0) {
-      janelasAltas++;
-    } else {
-      break;
-    }
-  }
+  const sustentado = swapAtual.sustentado;
   const pillSustentado = document.querySelector('#pill-swap-sustentado');
   if (pillSustentado) {
-    if (janelasAltas >= 2) {
+    if (sustentado?.ativo && Number(sustentado.minutos) >= 15) {
       pillSustentado.style.display = '';
-      pillSustentado.textContent = `Alto sustentado há ${formatarMinutos(janelasAltas * 15)}`;
+      pillSustentado.textContent = `Alto sustentado há ${formatarMinutos(sustentado.minutos)}`;
     } else {
       pillSustentado.style.display = 'none';
     }
@@ -442,7 +470,7 @@ function atualizarKPIsEBanner(dados) {
 }
 
 function renderizarTabelaProcessos() {
-  const tbody = document.querySelector('#tbody-processos') || document.querySelector('table tbody');
+  const tbody = document.querySelector('#tabela-processos-tendencia');
   if (!tbody) return;
 
   const lista = dadosDashboardAtual?.ram?.processos?.[abaProcessosAtiva] || [];
@@ -460,23 +488,28 @@ function renderizarTabelaProcessos() {
   tbody.innerHTML = lista
     .map((proc) => {
       const tend = Number(proc.tendencia_mb_h ?? 0);
-      let tendHtml = '<span class="trend-stable">→ estável</span>';
+      const nivel = proc.tendencia_nivel;
+      let classeTend = 'tendency stable';
+      let textoTend = '→ estável';
 
-      if (tend >= 50) {
-        tendHtml = `<span class="trend-critical">↑ +${formatarNumeroBR(tend, 0)} MB/h</span>`;
-      } else if (tend > 5) {
-        tendHtml = `<span class="trend-warning">↗ +${formatarNumeroBR(tend, 0)} MB/h</span>`;
-      } else if (tend < -5) {
-        tendHtml = `<span class="trend-down">↘ ${formatarNumeroBR(tend, 0)} MB/h</span>`;
+      if (nivel === 'subindo_rapido' || tend >= 100) {
+        classeTend = 'tendency up';
+        textoTend = `↑ +${formatarNumeroBR(tend, 0)} MB/h`;
+      } else if (nivel === 'subindo' || tend >= 10) {
+        classeTend = 'tendency up';
+        textoTend = `↗ +${formatarNumeroBR(tend, 0)} MB/h`;
+      } else if (nivel === 'caindo' || tend <= -10) {
+        classeTend = 'tendency down';
+        textoTend = `↘ ${formatarNumeroBR(tend, 0)} MB/h`;
       }
 
       return `
         <tr>
-          <td>${proc.pid ?? '--'}</td>
-          <td><strong>${proc.processo ?? 'desconhecido'}</strong></td>
-          <td>${formatarNumeroBR(proc.ram_mb, 0)} MB</td>
-          <td>${formatarNumeroBR(proc.ram_percent, 1)}%</td>
-          <td>${tendHtml}</td>
+          <td class="pid">${proc.pid ?? '--'}</td>
+          <td>${proc.processo ?? 'desconhecido'}</td>
+          <td class="num">${formatarNumeroBR(proc.ram_mb, 0)} MB</td>
+          <td class="num">${formatarNumeroBR(proc.ram_percent, 1)}%</td>
+          <td class="${classeTend}">${textoTend}</td>
         </tr>`;
     })
     .join('');
@@ -485,20 +518,29 @@ function renderizarTabelaProcessos() {
 // ==========================================================================================
 // BUSCA NA API NODE.JS E INICIALIZAÇÃO
 // ==========================================================================================
-
-function obterIdentificadorSelecionado() {
-  const selectMaquina = document.querySelector('#select-maquina');
-  if (selectMaquina && selectMaquina.value) return selectMaquina.value;
-
+function obterIdentificadorServidor() {
   const params = new URLSearchParams(window.location.search);
-  return params.get('maquina') || params.get('identificador') || '';
+  return (
+    params.get('identificador') ||
+    params.get('maquina') ||
+    sessionStorage.getItem('IDENTIFICADOR_INSTANCIA') ||
+    sessionStorage.getItem('IDENTIFICADOR_SERVIDOR') ||
+    sessionStorage.getItem('identificadorInstancia') ||
+    sessionStorage.getItem('identificadorServidor') ||
+    sessionStorage.getItem('SERVIDOR_SELECIONADO') ||
+    sessionStorage.getItem('maquinaSelecionada') ||
+    ''
+  );
 }
 
 async function carregarDashboardRAM() {
-  const identificador = obterIdentificadorSelecionado();
-  const rota = identificador
-    ? `${API_BASE}/dashboard/ram/${encodeURIComponent(identificador)}`
-    : `${API_BASE}/dashboard/ram`;
+  const identificador = obterIdentificadorServidor();
+  if (!identificador) {
+    console.warn('[Dashboard RAM] Nenhum identificador de servidor selecionado.');
+    return;
+  }
+
+  const rota = `${API_BASE}/api/dashboard/ram?identificador=${encodeURIComponent(identificador)}`;
 
   try {
     const resposta = await fetch(rota, {
@@ -537,12 +579,6 @@ document.addEventListener('DOMContentLoaded', () => {
       renderizarTabelaProcessos();
     });
   });
-
-  // Troca de máquina no seletor do topo
-  const selectMaquina = document.querySelector('#select-maquina');
-  if (selectMaquina) {
-    selectMaquina.addEventListener('change', carregarDashboardRAM);
-  }
 
   // Primeira carga + atualização periódica
   carregarDashboardRAM();
