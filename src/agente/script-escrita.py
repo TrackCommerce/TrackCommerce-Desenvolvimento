@@ -193,7 +193,7 @@ def normalizar_identificador(valor):
     return str(valor).strip().lower().replace("-", "").replace("_", "")
 
 
-def obter_metadados_ec2(timeout=0.3, forcar=False):
+def obter_metadados_ec2(timeout=1.0, forcar=False):
     """
     Tenta obter metadados EC2 via IMDSv2/v1 (com cache em memória). Retorna dicionário com:
     ec2_instance_id, ec2_instance_type, ec2_availability_zone, ec2_region, ec2_tenancy,
@@ -248,6 +248,8 @@ def obter_metadados_ec2(timeout=0.3, forcar=False):
             region = j.get("region")
         except Exception:
             region = None
+    if not region and az and len(az) > 1:
+        region = az[:-1]
 
     _cache_metadados_ec2 = {
         "ec2_instance_id": inst_id,
@@ -1306,6 +1308,27 @@ def executar_simulacao_24_meses():
 
     md = obter_metadados_ec2()
     ec2_ok = md.get("_ec2_metadata_ok", False)
+    ec2_region_sim = (
+        md.get("ec2_region")
+        or os.getenv("SIMULACAO_EC2_REGION", "").strip()
+        or AWS_REGION
+        or "us-east-1"
+    )
+    ec2_type_sim = (
+        md.get("ec2_instance_type")
+        or os.getenv("SIMULACAO_EC2_INSTANCE_TYPE", "").strip()
+        or "t3.small"
+    )
+    ec2_az_sim = md.get("ec2_availability_zone") or f"{ec2_region_sim}a"
+    ec2_tenancy_sim = (
+        md.get("ec2_tenancy")
+        or os.getenv("SIMULACAO_EC2_TENANCY", "").strip()
+        or "Shared"
+    )
+    ec2_license_sim = os.getenv("SIMULACAO_EC2_LICENSE_MODEL", "").strip() or "No License required"
+    ec2_sw_sim = os.getenv("SIMULACAO_EC2_PREINSTALLED_SW", "").strip() or "NA"
+    ec2_os_sim = "Windows" if platform.system().lower().startswith("win") else "Linux"
+    region_sim = regiao_instancia if regiao_instancia != "Desconhecida" else ec2_region_sim
     boot_ts = psutil.boot_time()
     hoje = agora_brasilia().date()
 
@@ -1376,18 +1399,20 @@ def executar_simulacao_24_meses():
                     "hostname": platform.node(),
                     "os": platform.system(),
                     "platform": platform.platform(),
-                    "region": regiao_instancia,
+                    "region": region_sim,
                     "boot_time": boot_ts,
                     "vcpus": vcpus,
                     "ram_gb": round(ram_total / (1024 ** 3), 2),
                     "disk_gb": round(disk_total / (1024 ** 3), 2),
-                    "ec2_instance_id": md.get("ec2_instance_id"),
-                    "ec2_instance_type": md.get("ec2_instance_type"),
-                    "ec2_availability_zone": md.get("ec2_availability_zone"),
-                    "ec2_region": md.get("ec2_region"),
-                    "ec2_tenancy": md.get("ec2_tenancy"),
-                    "ec2_operating_system": "Windows" if platform.system().lower().startswith("win") else "Linux",
-                    "hardware_payload_source": "imds" if ec2_ok else "local_psutil",
+                    "ec2_instance_id": md.get("ec2_instance_id") or mach_uuid,
+                    "ec2_instance_type": ec2_type_sim,
+                    "ec2_availability_zone": ec2_az_sim,
+                    "ec2_region": ec2_region_sim,
+                    "ec2_tenancy": ec2_tenancy_sim,
+                    "ec2_license_model": ec2_license_sim,
+                    "ec2_operating_system": ec2_os_sim,
+                    "ec2_preinstalled_sw": ec2_sw_sim,
+                    "hardware_payload_source": "imds" if ec2_ok else "simulacao_fallback",
                     "declared_monthly_cost": DECLARED_MONTHLY_COST,
 
                     # CPU
