@@ -146,7 +146,7 @@ function calcularCustosFinanceiros() {
 
   return {
     possuiDados: Boolean(dados.possuiDados),
-    temRefDisponivel: base === 'media_todos' ? Boolean(dados.possuiDados) : Boolean(refObj.possuiDados),
+    temRefDisponivel: refObj.possuiDados !== undefined ? Boolean(refObj.possuiDados) : Boolean(dados.possuiDados),
     valorReferencia,
     valorPeriodo,
     variacaoPct,

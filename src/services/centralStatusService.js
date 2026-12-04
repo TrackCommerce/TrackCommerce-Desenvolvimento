@@ -2,6 +2,60 @@ var alertasS3Service = require("./alertasS3Service");
 
 var MESES_ABREV = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 var PERIODOS_VALIDOS = ["12m", "6m", "30d", "1d"];
+var TIMEZONE_BRASILIA = "America/Sao_Paulo";
+
+function obterPartesBrasilia(data) {
+    var ref = (data instanceof Date && !Number.isNaN(data.getTime())) ? data : new Date();
+    try {
+        var fmt = new Intl.DateTimeFormat("en-CA", {
+            timeZone: TIMEZONE_BRASILIA,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23"
+        });
+        var mapa = {};
+        fmt.formatToParts(ref).forEach(function (parte) {
+            if (parte.type !== "literal") {
+                mapa[parte.type] = Number(parte.value);
+            }
+        });
+        if (Number.isFinite(mapa.year) && Number.isFinite(mapa.month) && Number.isFinite(mapa.day)) {
+            return {
+                ano: mapa.year,
+                mes: mapa.month,
+                dia: mapa.day,
+                hora: Number.isFinite(mapa.hour) ? mapa.hour : 0,
+                minuto: Number.isFinite(mapa.minute) ? mapa.minute : 0,
+                segundo: Number.isFinite(mapa.second) ? mapa.second : 0
+            };
+        }
+    } catch (_erroIntl) {
+        // Fallback para UTC-3 caso o ambiente Node não possua tabela IANA completa
+    }
+    var brt = new Date(ref.getTime() - 3 * 3600000);
+    return {
+        ano: brt.getUTCFullYear(),
+        mes: brt.getUTCMonth() + 1,
+        dia: brt.getUTCDate(),
+        hora: brt.getUTCHours(),
+        minuto: brt.getUTCMinutes(),
+        segundo: brt.getUTCSeconds()
+    };
+}
+
+/**
+ * Converte um instante para um Date cujos campos locais espelham o relógio de Brasília (America/Sao_Paulo),
+ * mantendo consistência com parseDataAlerta() independente do fuso do servidor.
+ */
+function converterParaRelogioBrasilia(data) {
+    var ref = (data instanceof Date && !Number.isNaN(data.getTime())) ? data : new Date();
+    var p = obterPartesBrasilia(ref);
+    return new Date(p.ano, p.mes - 1, p.dia, p.hora, p.minuto, p.segundo, ref.getMilliseconds());
+}
 
 function normalizarPeriodo(periodo) {
     var p = String(periodo || "6m").trim();
@@ -34,7 +88,7 @@ function mesesEquivalentesPeriodo(periodo) {
  * Gera os intervalos (buckets) temporais para o período selecionado.
  */
 function criarBucketsPeriodo(periodo, agora) {
-    var ref = agora instanceof Date ? agora : new Date();
+    var ref = converterParaRelogioBrasilia(agora);
     var p = normalizarPeriodo(periodo);
     var buckets = [];
     var i;
@@ -94,8 +148,8 @@ function criarBucketsPeriodo(periodo, agora) {
  * - Se a instância estiver com ativo = 0 no BD, nunca abre novos eventos e fecha qualquer evento que ainda estivesse em aberto.
  */
 function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
-    var referencia = agora instanceof Date ? agora : new Date();
-    var janela = criarBucketsPeriodo(periodo, referencia);
+    var referencia = converterParaRelogioBrasilia(agora);
+    var janela = criarBucketsPeriodo(periodo, agora);
     var buckets = janela.buckets;
     var inicioJanela = janela.inicioJanela;
 
@@ -304,7 +358,7 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
  * Consolida os dados financeiros já calculados pelo pricing.py no pricing_history.json (Bucket Gold).
  */
 function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora }) {
-    var referencia = agora instanceof Date ? agora : new Date();
+    var referencia = converterParaRelogioBrasilia(agora);
     var p = normalizarPeriodo(periodo);
 
     var mapaNomes = new Map();
@@ -325,7 +379,8 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
         inicioDate = new Date(referencia.getFullYear(), referencia.getMonth() - 5, 1);
     }
     var inicioDateStr = formatarDataISO(inicioDate);
-    var anoAnteriorPrefixo = `${referencia.getFullYear() - 1}-`;
+    var anoAtual = referencia.getFullYear();
+    var anoAnterior = anoAtual - 1;
 
     var entradasPricing = (pricingJson && Array.isArray(pricingJson.instancias)) ? pricingJson.instancias : [];
     var instanciasReq = [];
@@ -333,11 +388,10 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
 
     var periodoInstancias = 0;
     var periodoDowntime = 0;
-    var totalGeralInstancias = 0;
-    var totalGeralDowntime = 0;
     var diasGerais = new Set();
     var diasPeriodo = new Set();
 
+    var totaisAnosAnteriores = {};
     var anoAnteriorInstancias = 0;
     var anoAnteriorDowntime = 0;
     var temDadosAnoAnterior = false;
@@ -399,15 +453,25 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
         historico.forEach(function (reg) {
             if (!reg || !reg.date) return;
             var dStr = String(reg.date).slice(0, 10);
+            var matchAno = /^(\d{4})-/.exec(dStr);
+            if (!matchAno) return;
+            var anoReg = Number(matchAno[1]);
+
             var costs = reg.costs || {};
             var valInst = Number(costs.valor_por_instancia || 0);
             var valDown = Number(costs.prejuizo_downtime ?? costs.estimated_revenue_loss ?? 0);
 
             diasGerais.add(dStr);
-            totalGeralInstancias += valInst;
-            totalGeralDowntime += valDown;
 
-            if (dStr.startsWith(anoAnteriorPrefixo)) {
+            if (anoReg < anoAtual) {
+                if (!totaisAnosAnteriores[anoReg]) {
+                    totaisAnosAnteriores[anoReg] = { instancias: 0, downtime: 0 };
+                }
+                totaisAnosAnteriores[anoReg].instancias += valInst;
+                totaisAnosAnteriores[anoReg].downtime += valDown;
+            }
+
+            if (anoReg === anoAnterior) {
                 temDadosAnoAnterior = true;
                 anoAnteriorInstancias += valInst;
                 anoAnteriorDowntime += valDown;
@@ -419,7 +483,17 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
         ? taxasValidas.reduce(function (a, b) { return a + b; }, 0) / taxasValidas.length
         : 0;
 
-    var fatorAnual = diasGerais.size > 0 ? (365 / diasGerais.size) : 0;
+    var anosAnterioresLista = Object.keys(totaisAnosAnteriores);
+    var qtdAnosAnteriores = anosAnterioresLista.length;
+    var somaAnosAnterioresInst = 0;
+    var somaAnosAnterioresDown = 0;
+    anosAnterioresLista.forEach(function (anoKey) {
+        somaAnosAnterioresInst += totaisAnosAnteriores[anoKey].instancias;
+        somaAnosAnterioresDown += totaisAnosAnteriores[anoKey].downtime;
+    });
+
+    var mediaAnualInstancias = qtdAnosAnteriores > 0 ? (somaAnosAnterioresInst / qtdAnosAnteriores) : 0;
+    var mediaAnualDowntime = qtdAnosAnteriores > 0 ? (somaAnosAnterioresDown / qtdAnosAnteriores) : 0;
 
     return {
         prejuizoRequisicao: {
@@ -441,12 +515,15 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
             },
             referencias: {
                 media_todos: {
-                    instancias: Number((totalGeralInstancias * fatorAnual).toFixed(2)),
-                    downtime: Number((totalGeralDowntime * fatorAnual).toFixed(2)),
-                    total: Number(((totalGeralInstancias + totalGeralDowntime) * fatorAnual).toFixed(2))
+                    possuiDados: qtdAnosAnteriores > 0,
+                    qtdAnos: qtdAnosAnteriores,
+                    instancias: Number(mediaAnualInstancias.toFixed(2)),
+                    downtime: Number(mediaAnualDowntime.toFixed(2)),
+                    total: Number((mediaAnualInstancias + mediaAnualDowntime).toFixed(2))
                 },
                 ano_anterior: {
                     possuiDados: temDadosAnoAnterior,
+                    ano: anoAnterior,
                     instancias: Number(anoAnteriorInstancias.toFixed(2)),
                     downtime: Number(anoAnteriorDowntime.toFixed(2)),
                     total: Number((anoAnteriorInstancias + anoAnteriorDowntime).toFixed(2))
@@ -458,6 +535,8 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
 
 module.exports = {
     normalizarPeriodo,
+    obterPartesBrasilia,
+    converterParaRelogioBrasilia,
     criarBucketsPeriodo,
     processarBlocosAlertas,
     processarBlocosFinanceiros
