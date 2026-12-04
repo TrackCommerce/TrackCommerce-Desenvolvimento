@@ -634,7 +634,7 @@ main .dashboard-links a { padding: 14px; }
 main .dashboard-links strong { font-size: 15px; }
 
 /* Em telas amplas, os demais cartões são compactados para priorizar o histórico. */
-@media (min-width: 1025px) and (min-height: 750px) {
+@media (min-width: 1201px) and (min-height: 750px) {
   body.pagina-dashboard-geral { height: 100vh; overflow: hidden; }
   .pagina-dashboard-geral main {
     height: 100vh;
@@ -659,7 +659,7 @@ main .dashboard-links strong { font-size: 15px; }
   .pagina-dashboard-geral .tabs { align-self: flex-start; flex-shrink: 0; }
   .pagina-dashboard-geral .chart-box { flex: 1; min-height: 0; height: auto; }
   .pagina-dashboard-geral .processes-card { min-height: 0; display: flex; flex-direction: column; }
-  .pagina-dashboard-geral .table-wrap { overflow: auto; }
+  .pagina-dashboard-geral .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 }
 
 .menu-overlay {
@@ -948,16 +948,24 @@ main .dashboard-links strong { font-size: 15px; }
 
 .pagina-dashboard-geral .kpi-card {
     height: auto;
-    min-height: 195px;
+    min-height: 0;
+    padding: 14px 18px;
 }
 
 .pagina-dashboard-geral .kpi-card .big {
-    font-size: 38px;
-    margin: 12px 0 6px;
+    font-size: 42px;
+    margin: 8px 0 6px;
 }
 
 .pagina-dashboard-geral .kpi-card p {
     margin-top: 0;
+    font-size: 12px;
+}
+
+.pagina-dashboard-geral .network-values {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 10px 0;
 }
 
 .pagina-dashboard-geral .progress {
@@ -971,7 +979,7 @@ main .dashboard-links strong { font-size: 15px; }
     margin-top: 8px;
     padding-top: 8px;
     border-top: 1px solid #e3e9f1;
-    font-size: 11px;
+    font-size: 12px;
     color: #74819a;
 }
 
@@ -993,8 +1001,59 @@ main .dashboard-links strong { font-size: 15px; }
         font-size: 28px;
     }
 
-    .pagina-dashboard-geral .kpi-card {
-        min-height: 180px;
-    }
-
 }
+
+/* Textos de apoio e ícones da dashboard principal */
+.pagina-dashboard-geral main p,
+.pagina-dashboard-geral .capture span,
+.pagina-dashboard-geral .network-values small,
+.pagina-dashboard-geral .dashboard-links small,
+.pagina-dashboard-geral .capacidade-recurso {
+    color: #4b5b73;
+    font-weight: 600;
+}
+
+.pagina-dashboard-geral .capture span,
+.pagina-dashboard-geral .network-values small,
+.pagina-dashboard-geral .dashboard-links small {
+    font-size: 12px;
+}
+
+.pagina-dashboard-geral .search input,
+.pagina-dashboard-geral th {
+    color: #4b5b73;
+    font-weight: 600;
+}
+
+.pagina-dashboard-geral .search input::placeholder {
+    color: #586980;
+    opacity: 1;
+}
+
+.pagina-dashboard-geral .dashboard-icon {
+    width: 19px;
+    height: 19px;
+    flex: none;
+    vertical-align: middle;
+}
+
+.pagina-dashboard-geral .server-icon .dashboard-icon {
+    width: 23px;
+    height: 23px;
+}
+
+.pagina-dashboard-geral .kpi-header h2 .dashboard-icon {
+    margin-right: 5px;
+    color: #286bff;
+}
+
+.pagina-dashboard-geral .network-values strong {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.pagina-dashboard-geral .network-download { color: #226dff; }
+.pagina-dashboard-geral .network-upload { color: #d84200; }
+.pagina-dashboard-geral .dashboard-links .dashboard-icon { color: #286bff; }
+.pagina-dashboard-geral .dashboard-links .link-arrow { margin-left: auto; color: #4b5b73; }
