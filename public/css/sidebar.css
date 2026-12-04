@@ -231,6 +231,33 @@
     min-width: 0;
 }
 
+.btn-logout-sidebar {
+    margin-left: auto;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: #AEB8CE;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.btn-logout-sidebar:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.btn-logout-sidebar svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+}
+
 /* Ponto de colapso para modo ícones (<= 1024px e alta escala) */
 /* Não muda mais com o zoom além deste ponto para manter estabilidade absoluta */
 @media (max-width: 1024px) {
@@ -297,9 +324,14 @@
         padding-top: 10px !important;
         padding-bottom: 4px !important;
         justify-content: center !important;
+        flex-direction: column !important;
         width: 100% !important;
-        gap: 0 !important;
+        gap: 6px !important;
         border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+    }
+
+    .btn-logout-sidebar {
+        margin-left: 0;
     }
 
     .sidebar .foto {
@@ -486,9 +518,14 @@
     }
 
     .sidebar .usuario {
+        flex-direction: row !important;
         justify-content: flex-start !important;
         gap: 10px !important;
         padding-top: 14px !important;
+    }
+
+    .btn-logout-sidebar {
+        margin-left: auto;
     }
 
     body > .container,
