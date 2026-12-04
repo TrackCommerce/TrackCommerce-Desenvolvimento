@@ -403,9 +403,9 @@ async function aplicarControleDeAcesso() {
             item.style.setProperty("display", "none", "important");
         }
 
-        // Regra do Gestor: acesso restrito apenas a Central, Cadastro de Servidores e Cadastro de Funcionários
+        // Regra do Gestor: remove apenas o acesso ao Painel, mantendo Central, Alertas, Permissões, Servidores e Funcionários
         if (ehGestor) {
-            if (ehPainel || ehAlertas || ehPermissoesGrupos) {
+            if (ehPainel) {
                 item.classList.add("bloqueado");
                 item.style.setProperty("display", "none", "important");
             }
@@ -434,12 +434,11 @@ async function aplicarControleDeAcesso() {
     // 2. Bloqueio de rota direta
     if (idUsuario) {
         const estaNoPainelOuDashboard = pathname.endsWith("selecionar-servidor.html") || pathname.includes("/dashboard/") || pathname.endsWith("dashboard-especifica.html");
-        const estaEmAlertas = pathname.endsWith("alertas.html");
         const estaEmPermissoes = pathname.endsWith("permissoes.html");
 
-        // Bloqueio específico do Gestor: apenas central-status, cadastro de instância e cadastro de funcionário
-        if (ehGestor && (estaNoPainelOuDashboard || estaEmAlertas || estaEmPermissoes)) {
-            alert("Acesso restrito: o Gestor de Infraestrutura possui acesso apenas à Central de Status, Cadastro de Servidores e Cadastro de Funcionários.");
+        // Bloqueio específico do Gestor: remove acesso apenas ao Painel/Dashboards
+        if (ehGestor && estaNoPainelOuDashboard) {
+            alert("Acesso restrito: o Gestor de Infraestrutura não possui acesso à página de Painel.");
             const destinoCentral = isSubdir ? "../central-status.html" : "central-status.html";
             window.location.href = destinoCentral;
             return;
