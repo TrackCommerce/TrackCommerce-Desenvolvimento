@@ -119,12 +119,18 @@ var SQL_BUSCAR_LIMITES_REDE = `
         ON ic.fk_componente = c.id_componente
        AND ic.fk_instancia = ?
        AND ic.ativo = 1
-    WHERE LOWER(c.nome) LIKE '%rede%'
-       OR LOWER(c.nome) LIKE '%latenc%'
-       OR LOWER(c.nome) LIKE '%ping%'
-       OR LOWER(c.nome) LIKE '%pacote%'
-       OR LOWER(c.nome) LIKE '%conex%'
-       OR LOWER(c.nome) LIKE '%globalping%'
+    WHERE (
+           LOWER(c.nome) LIKE '%rede%'
+        OR LOWER(c.nome) LIKE '%latenc%'
+        OR LOWER(c.nome) LIKE '%ping%'
+        OR LOWER(c.nome) LIKE '%pacote%'
+        OR LOWER(c.nome) LIKE '%conex%'
+        OR LOWER(c.nome) LIKE '%globalping%'
+    )
+      AND LOWER(c.nome) NOT LIKE '%disco%'
+      AND LOWER(c.nome) NOT LIKE '%cpu%'
+      AND LOWER(c.nome) NOT LIKE '%ram%'
+      AND LOWER(c.nome) NOT LIKE '%swap%'
     ORDER BY c.id_componente ASC;
 `;
 

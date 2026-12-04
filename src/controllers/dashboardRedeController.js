@@ -313,6 +313,11 @@ async function montarSeries7Dias(prefixoGold, dataRef, opcoes) {
 function identificarChaveLimiteRede(linhaSql) {
     var nomeNorm = normalizarTextoComparacao(linhaSql.componente);
     var metricaNorm = normalizarTextoComparacao(linhaSql.metrica);
+    // Ignora explicitamente componentes de outros subsistemas (ex.: "Disco - Latencia")
+    if (/(?:^|\b)(?:disco|armazenamento|cpu|ram|swap)(?:\b|$)/.test(nomeNorm)) {
+        return null;
+    }
+
     var mapa = dashboardRedeModel.MAPA_COMPONENTES_REDE_BD;
     var chaves = Object.keys(mapa);
 
@@ -321,7 +326,7 @@ function identificarChaveLimiteRede(linhaSql) {
         var chave = chaves[i];
         var cfg = mapa[chave];
         if (cfg.nomes.some(function (n) { return normalizarTextoComparacao(n) === nomeNorm; })) {
-            return chave;
+            return { chave: chave, exato: true };
         }
     }
 
@@ -330,7 +335,7 @@ function identificarChaveLimiteRede(linhaSql) {
         var chaveMet = chaves[j];
         var cfgMet = mapa[chaveMet];
         if (metricaNorm && cfgMet.metricas.some(function (m) { return metricaNorm.includes(normalizarTextoComparacao(m)); })) {
-            return chaveMet;
+            return { chave: chaveMet, exato: false };
         }
     }
 
@@ -340,6 +345,7 @@ function identificarChaveLimiteRede(linhaSql) {
 function mapearLimitesRede(linhasSql) {
     var mapa = dashboardRedeModel.MAPA_COMPONENTES_REDE_BD;
     var limites = {};
+    var matchExatoPorChave = {};
 
     Object.keys(mapa).forEach(function (chave) {
         limites[chave] = {
@@ -355,8 +361,14 @@ function mapearLimitesRede(linhasSql) {
     });
 
     (linhasSql || []).forEach(function (linha) {
-        var chave = identificarChaveLimiteRede(linha);
-        if (!chave) return;
+        var resultado = identificarChaveLimiteRede(linha);
+        if (!resultado) return;
+        var chave = resultado.chave;
+
+        // Não permite que correspondência genérica por métrica sobrescreva uma correspondência exata por nome
+        if (matchExatoPorChave[chave] && !resultado.exato) {
+            return;
+        }
 
         var atencao = Number(linha.alerta_moderado);
         var critico = Number(linha.alerta_critico);
@@ -374,6 +386,9 @@ function mapearLimitesRede(linhasSql) {
             operador: operador,
             personalizado: Boolean(linha.personalizado)
         };
+        if (resultado.exato) {
+            matchExatoPorChave[chave] = true;
+        }
     });
 
     return limites;
