@@ -72,6 +72,12 @@ async function listarInstancias() {
         instancias.sort((a, b) => (ordem[a.dados?.status] ?? 3) - (ordem[b.dados?.status] ?? 3));
         container.replaceChildren();
         if (!instancias.length) container.textContent = "Sem instâncias cadastradas";
+        const COMPONENTES = [
+            ["cpu", "⚙", "CPU"],
+            ["ram", "▥", "RAM"],
+            ["disco", "▱", "Disco"],
+            ["rede", "♧", "Rede"]
+        ];
         instancias.forEach(instancia => {
             const dados = instancia.dados;
             const cores = { critico: "vermelho", atencao: "amarelo", normal: "verde" };
@@ -89,6 +95,17 @@ async function listarInstancias() {
             const status = card.querySelector(".status");
             status.classList.add(`${cor}-texto`);
             status.textContent = dados ? dados.statusTexto : instancia.erroMetricas;
+            if (dados?.geral?.saude) {
+                const titulo = card.querySelector(".titulo-status");
+                COMPONENTES.forEach(([chave, icone, label]) => {
+                    const classe = dados.geral.saude[chave]?.classe;
+                    if (classe !== "atencao" && classe !== "critico") return;
+                    const pill = document.createElement("span");
+                    pill.className = `status status-comp ${classe === "critico" ? "vermelho-texto" : "amarelo-texto"}`;
+                    pill.textContent = `${icone} ${label}`;
+                    titulo.appendChild(pill);
+                });
+            }
             const nome = dados?.nome || instancia.nome || "Nome indisponível";
             card.querySelector("h3").textContent = nome;
             card.querySelector("p").textContent = instancia.descricao || "Nenhuma descrição definida ainda.";
