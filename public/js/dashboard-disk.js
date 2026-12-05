@@ -223,6 +223,7 @@ function criarGraficoDuasLinhas(instanciaAtual, idCanvas, labels, dados1, cor1, 
           min: 0,
           suggestedMax: suggestedMax,
           ticks: {
+            maxTicksLimit: 5,
             color: '#64748b',
             font: { size: 11.5, family: "'Outfit', sans-serif", weight: '600' },
             padding: 5,
@@ -247,7 +248,7 @@ function renderizarParticoes(particoes) {
 
   let maisCheia = { mountpoint: '/', pct: 0 };
 
-  container.innerHTML = particoes.slice(0, 3).map((p) => {
+  container.innerHTML = particoes.map((p) => {
     const usado = Number(p.usado_gb ?? p.usadoGb) || 0;
     const total = Number(p.total_gb ?? p.totalGb) || 0;
     const pct = p.percent != null
@@ -290,23 +291,29 @@ function renderizarProcessosDisco(processos) {
   const tbody = document.getElementById('tabela-processos-disco');
   if (!tbody || !Array.isArray(processos)) return;
   if (processos.length === 0) {
+    definirTexto('disco-proc-badge', 'MB/s');
     tbody.innerHTML = '<tr><td colspan="5">Sem processos de I/O registrados.</td></tr>';
     return;
   }
 
+  let totalTop5 = 0;
   tbody.innerHTML = processos.slice(0, 5).map((proc) => {
     const leitura = Number(proc.leitura_mb_s ?? proc.leituraMbS) || 0;
     const escrita = Number(proc.escrita_mb_s ?? proc.escritaMbS) || 0;
+    const total = leitura + escrita;
+    totalTop5 += total;
     return `
       <tr>
         <td class="pid">${proc.pid ?? '-'}</td>
         <td class="proc-name" title="${proc.nome || ''}">${proc.nome || 'desconhecido'}</td>
-        <td class="num proc-read">${leitura.toFixed(1)} MB/s</td>
-        <td class="num proc-write">${escrita.toFixed(1)} MB/s</td>
-        <td class="num proc-total">${(leitura + escrita).toFixed(1)} MB/s</td>
+        <td class="num proc-read">${leitura.toFixed(1)}</td>
+        <td class="num proc-write">${escrita.toFixed(1)}</td>
+        <td class="num proc-total">${total.toFixed(1)}</td>
       </tr>
     `;
   }).join('');
+
+  definirTexto('disco-proc-badge', `MB/s · Total: ${totalTop5.toFixed(1)}`);
 }
 
 function redimensionarGraficos() {
@@ -453,7 +460,8 @@ function aplicarDashboardDisco(dados) {
     : (dados._mockInfo?.pico || 'Sem pico próximo');
   const dp60Texto = dados._mockInfo?.dp60 || (prev.status === 'critico' ? 'tendência crítica' : 'dp60 monitorado');
 
-  definirTexto('disco-total-badge', `${totalGb} GB total`);
+  const particoes = Array.isArray(disco.particoes) ? disco.particoes : [];
+  definirTexto('disco-total-badge', particoes.length > 0 ? `${particoes.length} ${particoes.length === 1 ? 'partição' : 'partições'}` : `${totalGb} GB total`);
   definirTexto('disco-pico-badge', proximoPico);
   definirTexto('disco-perf-badge', `Janela: ${periodoAtual} · ${dp60Texto}`);
 
@@ -480,21 +488,48 @@ function aplicarDashboardDisco(dados) {
     if (usoNum >= LIMITE_CRITICO_DISCO) {
       elKpiEstado.textContent = 'Armazenamento crítico';
       elKpiEstado.classList.add('status-critico');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · acima de ${LIMITE_CRITICO_DISCO}% (alerta Jira ativo)`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Volume / em ${usoNum}% · acima de ${LIMITE_CRITICO_DISCO}% (alerta Jira ativo)`;
     } else if (usoNum >= LIMITE_MODERADO_DISCO) {
       elKpiEstado.textContent = 'Volume em atenção';
       elKpiEstado.classList.add('status-atencao');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · entre ${LIMITE_MODERADO_DISCO}% e ${LIMITE_CRITICO_DISCO}%`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Volume / em ${usoNum}% · entre ${LIMITE_MODERADO_DISCO}% e ${LIMITE_CRITICO_DISCO}%`;
     } else {
       elKpiEstado.textContent = 'Operação normal';
       elKpiEstado.classList.add('status-normal');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · limites (${LIMITE_MODERADO_DISCO}% / ${LIMITE_CRITICO_DISCO}%)`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Volume / em ${usoNum}% · limites (${LIMITE_MODERADO_DISCO}% / ${LIMITE_CRITICO_DISCO}%)`;
     }
   }
 
+  const pctPart = (p) => {
+    if (p.percent != null) return Math.round(Number(p.percent) || 0);
+    const u = Number(p.usado_gb ?? p.usadoGb) || 0;
+    const t = Number(p.total_gb ?? p.totalGb) || 0;
+    return t > 0 ? Math.round((u / t) * 100) : 0;
+  };
+  const criticas = particoes.filter((p) => pctPart(p) >= LIMITE_CRITICO_DISCO).length;
+  const emAtencao = particoes.filter((p) => pctPart(p) >= LIMITE_MODERADO_DISCO && pctPart(p) < LIMITE_CRITICO_DISCO).length;
+  const estaveis = Math.max(0, particoes.length - criticas - emAtencao);
+  const maiorPart = particoes.reduce((top, p) => (pctPart(p) > top.pct ? { nome: p.mountpoint || '/', pct: pctPart(p) } : top), { nome: '/', pct: 0 });
+  const elVolumes = document.getElementById('kpi-disco-volumes');
+  if (elVolumes) {
+    elVolumes.classList.remove('status-normal', 'status-atencao', 'status-critico');
+    if (criticas > 0) {
+      elVolumes.textContent = `${criticas} de ${particoes.length} volumes críticos`;
+      elVolumes.classList.add('status-critico');
+    } else if (emAtencao > 0) {
+      elVolumes.textContent = `${emAtencao} de ${particoes.length} volumes em atenção`;
+      elVolumes.classList.add('status-atencao');
+    } else {
+      elVolumes.textContent = `0 de ${particoes.length} volumes em alerta`;
+      elVolumes.classList.add('status-normal');
+    }
+  }
+  definirTexto(
+    'kpi-disco-volumes-sub',
+    particoes.length > 0 ? `${estaveis} estáveis · maior: ${maiorPart.nome} (${maiorPart.pct}%)` : 'Nenhuma partição monitorada'
+  );
+
   const diasAteCritico = prev.dias_ate_critico != null ? Math.round(num(prev.dias_ate_critico)) : 999;
-  definirTexto('kpi-disco-espaco', `${usadoGb} GB de ${totalGb} GB`);
-  definirTexto('kpi-disco-previsao', `+${arred(prev.crescimento_gb_dia)} GB/dia · ~${diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`);
   definirTexto('disco-bloco-badge', `~${Math.round(num(atual.kb_por_op))} KB/op · MB/s`);
   definirTexto('disco-lat-badge', `L: ${arred(lat.leitura)} ms · G: ${arred(lat.escrita)} ms`);
 

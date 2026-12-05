@@ -157,7 +157,7 @@ body.modo-tela-cheia main {
 
 .title-orange {
     color: #e54d15;
-    font-size: 24px;
+    font-size: 26px;
     text-transform: uppercase;
     font-weight: 800;
     letter-spacing: -0.5px;
@@ -303,11 +303,11 @@ body.modo-tela-cheia main {
 }
 
 .kpi-cell {
-    padding: 10px 16px;
+    padding: 14px 18px;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 3px;
+    gap: 6px;
     min-width: 0;
     border-right: 1px solid #e2e8f0;
 }
@@ -317,7 +317,7 @@ body.modo-tela-cheia main {
 }
 
 .kpi-label {
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.4px;
@@ -328,17 +328,17 @@ body.modo-tela-cheia main {
 }
 
 .kpi-value {
-    font-size: 19px;
+    font-size: 23px;
     font-weight: 800;
     color: #0f172a;
-    line-height: 1.2;
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .kpi-sub {
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 500;
     color: #64748b;
     white-space: nowrap;
@@ -374,7 +374,7 @@ body.modo-tela-cheia main {
 }
 
 .row-top {
-    flex: 0.96 1 0;
+    flex: 1.05 1 0;
     min-height: 0;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -414,7 +414,7 @@ body.modo-tela-cheia main {
 }
 
 .card-title-disk {
-    font-size: 14.5px;
+    font-size: 16.5px;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: -0.2px;
@@ -554,7 +554,6 @@ body.modo-tela-cheia main {
     gap: 4px;
     padding: 8px 6px;
     background: #f8fafc;
-    border: 1px solid #e2e8f0;
     border-radius: 10px;
 }
 
@@ -644,12 +643,15 @@ body.modo-tela-cheia main {
 .partition-list {
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
-    gap: 8px;
+    justify-content: flex-start;
+    gap: 14px;
     width: 100%;
     flex: 1 1 0;
     min-height: 0;
-    overflow: hidden;
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
 }
 
 .partition-item {
@@ -760,7 +762,7 @@ body.modo-tela-cheia main {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: space-evenly;
     overflow: hidden;
 }
 
@@ -768,17 +770,17 @@ body.modo-tela-cheia main {
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
-    font-size: 12.5px;
+    font-size: 13.5px;
 }
 
 .io-table th {
     text-align: left;
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.35px;
     color: #64748b;
-    padding: 4px 4px 6px;
+    padding: 0 8px 10px;
     border-bottom: 1px solid #e2e8f0;
     white-space: nowrap;
 }
@@ -789,8 +791,7 @@ body.modo-tela-cheia main {
 }
 
 .io-table td {
-    padding: 5px 4px;
-    border-bottom: 1px solid #f1f5f9;
+    padding: 10px 8px;
     color: #0f172a;
     font-weight: 600;
     white-space: nowrap;
@@ -798,8 +799,8 @@ body.modo-tela-cheia main {
     text-overflow: ellipsis;
 }
 
-.io-table tbody tr:last-child td {
-    border-bottom: none;
+.io-table tbody tr:nth-child(even) {
+    background: #f8fafc;
 }
 
 .io-table td.pid {
@@ -841,7 +842,7 @@ body.modo-tela-cheia main {
 /* PERFORMANCE I/O DE DISCO */
 
 .card-performance {
-    flex: 1.04 1 0;
+    flex: 0.88 1 0;
     min-height: 0;
 }
 
@@ -905,10 +906,9 @@ body.modo-tela-cheia main {
 .stat-box {
     display: flex;
     flex-direction: column;
-    padding: 4px 8px;
-    border-radius: 7px;
+    padding: 6px 10px;
+    border-radius: 8px;
     background: #ffffff;
-    border: 1px solid #e2e8f0;
     flex: 1 1 0;
     min-width: 0;
 }
