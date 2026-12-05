@@ -127,28 +127,33 @@ function calcularCustosFinanceiros() {
 
   const refObj = (dados.referencias && dados.referencias[base]) || { instancias: 0, downtime: 0, total: 0 };
   const perObj = dados.periodo || { instancias: 0, downtime: 0, total: 0 };
+  const anoAtualObj = dados.anoAtual || perObj;
 
   let valorReferencia = Number(refObj.total || 0);
   let valorPeriodo = Number(perObj.total || 0);
+  let valorAnoAtual = Number(anoAtualObj.total || 0);
   if (comp === 'instancias') {
     valorReferencia = Number(refObj.instancias || 0);
     valorPeriodo = Number(perObj.instancias || 0);
+    valorAnoAtual = Number(anoAtualObj.instancias || 0);
   } else if (comp === 'downtime') {
     valorReferencia = Number(refObj.downtime || 0);
     valorPeriodo = Number(perObj.downtime || 0);
+    valorAnoAtual = Number(anoAtualObj.downtime || 0);
   }
 
-  const meses = Number(dados.mesesEquivalentes || 6);
-  const referenciaProporcional = valorReferencia * (meses / 12);
-  const variacaoPct = referenciaProporcional > 0
-    ? ((valorPeriodo - referenciaProporcional) / referenciaProporcional) * 100
+  const variacaoPct = valorReferencia > 0
+    ? ((valorAnoAtual - valorReferencia) / valorReferencia) * 100
     : 0;
 
   return {
     possuiDados: Boolean(dados.possuiDados),
+    possuiDadosAnoAtual: anoAtualObj.possuiDados !== undefined ? Boolean(anoAtualObj.possuiDados) : Boolean(dados.possuiDados),
     temRefDisponivel: refObj.possuiDados !== undefined ? Boolean(refObj.possuiDados) : Boolean(dados.possuiDados),
+    anoAtual: anoAtualObj.ano || new Date().getFullYear(),
     valorReferencia,
     valorPeriodo,
+    valorAnoAtual,
     variacaoPct,
     tituloPeriodo: dados.tituloPeriodo || 'Prejuízo no Período'
   };
@@ -242,7 +247,7 @@ function renderizarPrejuizoFinanceiro() {
       return;
     }
 
-    const { possuiDados, temRefDisponivel, valorReferencia, valorPeriodo, variacaoPct, tituloPeriodo } = resultado;
+    const { possuiDadosAnoAtual, temRefDisponivel, anoAtual, valorReferencia, valorAnoAtual, variacaoPct } = resultado;
     const tituloBase = ESTADO.filtroBaseAnual === 'media_todos'
       ? 'Média Anual'
       : 'Prejuízo Ano Anterior';
@@ -255,12 +260,12 @@ function renderizarPrejuizoFinanceiro() {
     const textoComp = textoComposicaoMap[ESTADO.filtroComposicaoFin];
 
     document.getElementById('tituloFinReferencia').textContent = tituloBase;
-    document.getElementById('tituloFinPeriodo').textContent = tituloPeriodo;
+    document.getElementById('tituloFinPeriodo').textContent = `Prejuízo ${anoAtual} (Ano Atual)`;
     document.getElementById('valorFinReferencia').textContent = temRefDisponivel
       ? formatarMoedaCompacta(valorReferencia)
       : 'Sem histórico';
-    document.getElementById('valorFinPeriodo').textContent = possuiDados
-      ? formatarMoedaCompacta(valorPeriodo)
+    document.getElementById('valorFinPeriodo').textContent = possuiDadosAnoAtual
+      ? formatarMoedaCompacta(valorAnoAtual)
       : 'US$ 0,00';
     document.getElementById('tagComposicaoEsq').textContent = textoComp;
     document.getElementById('tagComposicaoDir').textContent = textoComp;
@@ -304,6 +309,46 @@ function atualizarPillImpactoGrafico() {
   }
 }
 
+function renderCelulaComponente(valor, nivelAlerta) {
+  const num = Number(valor || 0);
+  if (nivelAlerta === 'critico') {
+    return `<td><span class="celula-alerta-critico" title="Componente em alerta crítico no momento">${num}</span></td>`;
+  }
+  if (nivelAlerta === 'moderado') {
+    return `<td><span class="celula-alerta-moderado" title="Componente em alerta moderado no momento">${num}</span></td>`;
+  }
+  return `<td>${num}</td>`;
+}
+
+function ordenarLinhasTabela(linhas) {
+  const prioridadeSituacao = {
+    'Possível Downtime': 1,
+    'Downtime': 1,
+    'Crítico': 2,
+    'Moderado': 3,
+    'Estável': 4,
+    'Inativa': 5
+  };
+
+  return linhas.slice().sort((a, b) => {
+    const sitA = a.situacao === 'Downtime' ? 'Possível Downtime' : (a.situacao || 'Estável');
+    const sitB = b.situacao === 'Downtime' ? 'Possível Downtime' : (b.situacao || 'Estável');
+    const prioA = prioridadeSituacao[sitA] || 99;
+    const prioB = prioridadeSituacao[sitB] || 99;
+    if (prioA !== prioB) return prioA - prioB;
+
+    const compA = Number(a.qtdComponentesEmAlertaAgora || 0);
+    const compB = Number(b.qtdComponentesEmAlertaAgora || 0);
+    if (compB !== compA) return compB - compA;
+
+    const totA = Number(a.cpu || 0) + Number(a.ram || 0) + Number(a.disco || 0) + Number(a.rede || 0);
+    const totB = Number(b.cpu || 0) + Number(b.ram || 0) + Number(b.disco || 0) + Number(b.rede || 0);
+    if (totB !== totA) return totB - totA;
+
+    return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR', { sensitivity: 'base' });
+  });
+}
+
 function renderizarTabelaInstancias() {
   const seletor = '.card-tabela';
   try {
@@ -315,7 +360,7 @@ function renderizarTabelaInstancias() {
 
     limparErroCard(seletor);
     const tbody = document.getElementById('corpoTabelaInstancias');
-    const linhas = bloco.dados;
+    const linhas = ordenarLinhasTabela(bloco.dados);
 
     if (!linhas.length) {
       tbody.innerHTML = `
@@ -341,13 +386,14 @@ function renderizarTabelaInstancias() {
       const total = Number(row.cpu || 0) + Number(row.ram || 0) + Number(row.disco || 0) + Number(row.rede || 0);
       const situacaoTexto = row.situacao === 'Downtime' ? 'Possível Downtime' : (row.situacao || 'Estável');
       const classe = classeSituacao[situacaoTexto] || 'estavel';
+      const compAgora = row.alertasComponentesAgora || {};
       return `
         <tr>
           <td><strong>${escapeHtml(row.nome)}</strong></td>
-          <td>${Number(row.cpu || 0)}</td>
-          <td>${Number(row.ram || 0)}</td>
-          <td>${Number(row.disco || 0)}</td>
-          <td>${Number(row.rede || 0)}</td>
+          ${renderCelulaComponente(row.cpu, compAgora.cpu)}
+          ${renderCelulaComponente(row.ram, compAgora.ram)}
+          ${renderCelulaComponente(row.disco, compAgora.disco)}
+          ${renderCelulaComponente(row.rede, compAgora.rede)}
           <td><strong>${total}</strong></td>
           <td><span class="badge-situacao ${classe}">${escapeHtml(situacaoTexto)}</span></td>
         </tr>
@@ -420,8 +466,8 @@ function renderizarGraficoLinha() {
           legend: { display: false },
           tooltip: {
             backgroundColor: '#14213d',
-            titleFont: { family: 'Inter', size: 12 },
-            bodyFont: { family: 'Inter', size: 12 }
+            titleFont: { family: 'Inter', size: 13 },
+            bodyFont: { family: 'Inter', size: 13 }
           }
         },
         scales: {
@@ -430,12 +476,12 @@ function renderizarGraficoLinha() {
               display: true,
               text: ESTADO.filtroData === '1d' ? 'Horário (1h)' : 'Período',
               color: '#475569',
-              font: { family: 'Inter', size: 11, weight: '600' }
+              font: { family: 'Inter', size: 12, weight: '600' }
             },
             grid: { display: false },
             ticks: {
               color: '#64748b',
-              font: { family: 'Inter', size: 10 },
+              font: { family: 'Inter', size: 12 },
               maxRotation: 0,
               autoSkip: true
             }
@@ -446,13 +492,13 @@ function renderizarGraficoLinha() {
               display: true,
               text: 'Abertos no período',
               color: '#475569',
-              font: { family: 'Inter', size: 11, weight: '600' }
+              font: { family: 'Inter', size: 12, weight: '600' }
             },
             grid: { color: '#e9eef6' },
             ticks: {
               precision: 0,
               color: '#64748b',
-              font: { family: 'Inter', size: 10 }
+              font: { family: 'Inter', size: 12 }
             }
           }
         }
@@ -513,6 +559,8 @@ function criarOuAtualizarRosca(instanciaAnterior, canvasId, objDados) {
         legend: { display: false },
         tooltip: {
           backgroundColor: '#14213d',
+          titleFont: { family: 'Inter', size: 13 },
+          bodyFont: { family: 'Inter', size: 13 },
           callbacks: {
             label: context => soma > 0 ? ` ${context.label}: ${context.parsed}` : ' Nenhum alerta no período'
           }
@@ -577,6 +625,8 @@ function renderizarGraficosComponentes() {
           legend: { display: false },
           tooltip: {
             backgroundColor: '#14213d',
+            titleFont: { family: 'Inter', size: 13 },
+            bodyFont: { family: 'Inter', size: 13 },
             callbacks: {
               label: ctx => ` ${ctx.parsed.x} alertas`
             }
@@ -589,14 +639,14 @@ function renderizarGraficosComponentes() {
             ticks: {
               precision: 0,
               color: '#64748b',
-              font: { family: 'Inter', size: 11 }
+              font: { family: 'Inter', size: 12 }
             }
           },
           y: {
             grid: { display: false },
             ticks: {
               color: '#1e293b',
-              font: { family: 'Inter', size: 11, weight: '600' }
+              font: { family: 'Inter', size: 12.5, weight: '600' }
             }
           }
         }
@@ -960,7 +1010,9 @@ function configurarBotaoTelaCheia() {
       }
     }
     document.body.classList.remove('modo-tela-cheia');
-    sincronizarEstado();
+    window.addEventListener('resize', redimensionarGraficos);
+
+  sincronizarEstado();
   }
 
   async function entrarTelaCheia() {
@@ -974,7 +1026,9 @@ function configurarBotaoTelaCheia() {
     } catch (erro) {
       console.warn('Fallback para modo tela cheia sem API nativa:', erro);
     }
-    sincronizarEstado();
+    window.addEventListener('resize', redimensionarGraficos);
+
+  sincronizarEstado();
   }
 
   btn.addEventListener('click', () => {
@@ -989,14 +1043,18 @@ function configurarBotaoTelaCheia() {
     if (!obterElementoFullscreen()) {
       document.body.classList.remove('modo-tela-cheia');
     }
-    sincronizarEstado();
+    window.addEventListener('resize', redimensionarGraficos);
+
+  sincronizarEstado();
   });
 
   document.addEventListener('webkitfullscreenchange', () => {
     if (!obterElementoFullscreen()) {
       document.body.classList.remove('modo-tela-cheia');
     }
-    sincronizarEstado();
+    window.addEventListener('resize', redimensionarGraficos);
+
+  sincronizarEstado();
   });
 
   document.addEventListener('keydown', e => {
@@ -1011,6 +1069,8 @@ function configurarBotaoTelaCheia() {
       sairTelaCheia();
     }
   });
+
+  window.addEventListener('resize', redimensionarGraficos);
 
   sincronizarEstado();
 }
