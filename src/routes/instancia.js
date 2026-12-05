@@ -15,5 +15,9 @@ router.put("/editar/:idInstancia", sessaoDashboard.exigir, function (req, res) {
     instanciaController.editar(req, res);
 });
 
+router.delete("/remover/:idInstancia", sessaoDashboard.exigir, function (req, res) {
+    instanciaController.remover(req, res);
+});
+
 
 module.exports = router;

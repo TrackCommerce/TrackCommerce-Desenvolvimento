@@ -72,6 +72,12 @@ async function listarInstancias() {
         instancias.sort((a, b) => (ordem[a.dados?.status] ?? 3) - (ordem[b.dados?.status] ?? 3));
         container.replaceChildren();
         if (!instancias.length) container.textContent = "Sem instâncias cadastradas";
+        const COMPONENTES = [
+            ["cpu", "⚙", "CPU"],
+            ["ram", "▥", "RAM"],
+            ["disco", "▱", "Disco"],
+            ["rede", "♧", "Rede"]
+        ];
         instancias.forEach(instancia => {
             const dados = instancia.dados;
             const cores = { critico: "vermelho", atencao: "amarelo", normal: "verde" };
@@ -89,6 +95,17 @@ async function listarInstancias() {
             const status = card.querySelector(".status");
             status.classList.add(`${cor}-texto`);
             status.textContent = dados ? dados.statusTexto : instancia.erroMetricas;
+            if (dados?.geral?.saude) {
+                const titulo = card.querySelector(".titulo-status");
+                COMPONENTES.forEach(([chave, icone, label]) => {
+                    const classe = dados.geral.saude[chave]?.classe;
+                    if (classe !== "atencao" && classe !== "critico") return;
+                    const pill = document.createElement("span");
+                    pill.className = `status status-comp ${classe === "critico" ? "vermelho-texto" : "amarelo-texto"}`;
+                    pill.textContent = `${icone} ${label}`;
+                    titulo.appendChild(pill);
+                });
+            }
             const nome = dados?.nome || instancia.nome || "Nome indisponível";
             card.querySelector("h3").textContent = nome;
             card.querySelector("p").textContent = instancia.descricao || "Nenhuma descrição definida ainda.";
@@ -555,6 +572,94 @@ async function salvarEdicao() {
         if (botaoSalvar) {
             botaoSalvar.disabled = false;
             botaoSalvar.textContent = textoOriginal;
+        }
+    }
+}
+
+function normalizarIdLocal(valor) {
+    return String(valor || "").trim().toLowerCase().replace(/[-_]/g, "");
+}
+
+function abrirModalConfirmarRemocao() {
+    if (document.body.classList.contains("sem-permissao-edicao") ||
+        (window.permissoesUsuario && !window.permissoesUsuario.includes(2))) {
+        alert("Acesso restrito: seu grupo não possui permissão para remover servidores.");
+        return;
+    }
+
+    if (idInstanciaAtual == null) {
+        alert("Erro: Nenhuma instância selecionada para remoção.");
+        return;
+    }
+
+    const nomeAtual = (document.getElementById("ipt_nome")?.value || "").trim() || "Servidor sem nome";
+    const idAtual = (document.getElementById("ipt_identificador")?.value || "").trim() || "-";
+    const infoBox = document.getElementById("confirmarRemocaoServidorInfo");
+    if (infoBox) {
+        infoBox.innerHTML = `<strong>${escaparHtml(nomeAtual)}</strong><span>Identificador: ${escaparHtml(idAtual)}</span>`;
+    }
+
+    const modalConf = document.getElementById("modalConfirmarRemocao");
+    if (modalConf) {
+        modalConf.style.display = "flex";
+    }
+}
+
+function fecharModalConfirmarRemocao() {
+    const modalConf = document.getElementById("modalConfirmarRemocao");
+    if (modalConf) {
+        modalConf.style.display = "none";
+    }
+}
+
+async function confirmarRemocaoInstancia() {
+    if (document.body.classList.contains("sem-permissao-edicao") ||
+        (window.permissoesUsuario && !window.permissoesUsuario.includes(2))) {
+        alert("Acesso restrito: seu grupo não possui permissão para remover servidores.");
+        return;
+    }
+
+    if (idInstanciaAtual == null) {
+        alert("Erro: Nenhuma instância selecionada para remoção.");
+        return;
+    }
+
+    const botaoConfirmar = document.getElementById("btnConfirmarRemocao");
+    const textoOriginal = botaoConfirmar ? botaoConfirmar.textContent : "Sim, remover servidor";
+    if (botaoConfirmar) {
+        botaoConfirmar.disabled = true;
+        botaoConfirmar.textContent = "Removendo...";
+    }
+
+    try {
+        const resposta = await fetch(`/instancia/remover/${encodeURIComponent(idInstanciaAtual)}`, {
+            method: "DELETE"
+        });
+        const dados = await resposta.json().catch(() => ({}));
+
+        if (resposta.ok) {
+            const idRemovido = dados.identificador || document.getElementById("ipt_identificador")?.value || "";
+            const selecionado = sessionStorage.getItem("SERVIDOR_SELECIONADO_IDENTIFICADOR") || "";
+            if (idRemovido && normalizarIdLocal(selecionado) === normalizarIdLocal(idRemovido)) {
+                sessionStorage.removeItem("SERVIDOR_SELECIONADO_IDENTIFICADOR");
+                sessionStorage.removeItem("SERVIDOR_SELECIONADO_NOME");
+                sessionStorage.removeItem("SERVIDOR_SELECIONADO_STATUS");
+            }
+
+            fecharModalConfirmarRemocao();
+            fecharModal();
+            alert(dados.mensagem || "Servidor removido com sucesso!");
+            window.location.reload();
+        } else {
+            alert(dados.erro || "Erro ao remover o servidor.");
+        }
+    } catch (erro) {
+        console.error("Erro no fetch de remoção:", erro);
+        alert("Erro de conexão ao remover o servidor.");
+    } finally {
+        if (botaoConfirmar) {
+            botaoConfirmar.disabled = false;
+            botaoConfirmar.textContent = textoOriginal;
         }
     }
 }

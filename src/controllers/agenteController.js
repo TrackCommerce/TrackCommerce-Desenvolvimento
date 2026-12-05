@@ -14,6 +14,15 @@ function textoValido(valor, limite) {
     return typeof valor === "string" && valor.trim() !== "" && valor.trim().length <= limite;
 }
 
+function normalizarUrlApi(url) {
+    var valor = typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
+    if (!valor) return "";
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(valor)) {
+        valor = "http://" + valor.replace(/^\/+/, "");
+    }
+    return valor;
+}
+
 async function obterEmpresaComToken(idEmpresa) {
     var empresas = await agenteModel.buscarEmpresaPorId(idEmpresa);
     if (empresas.length === 0) return null;
@@ -38,7 +47,7 @@ async function baixar(req, res) {
             return res.status(404).send("Empresa não encontrada.");
         }
 
-        var apiBaseUrl = process.env.AGENT_API_URL || `${req.protocol}://${req.get("host")}`;
+        var apiBaseUrl = normalizarUrlApi(process.env.AGENT_API_URL) || `${req.protocol}://${req.get("host")}`;
         var awsBucketBronze = (process.env.AWS_BUCKET_BRONZE || "").trim();
         var awsRegion = (process.env.AWS_REGION || "us-east-1").trim();
         var awsEnviar = awsBucketBronze ? "True" : "False";

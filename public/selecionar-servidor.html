@@ -165,6 +165,28 @@
                 </div>
 
                 <button class="btn-salvar-modal" id="btnSalvarEdicao" onclick="salvarEdicao()">Guardar Alterações</button>
+                <button type="button" class="btn-remover-modal" id="btnRemoverInstancia" onclick="abrirModalConfirmarRemocao()">Remover Servidor</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay modal-overlay-confirmacao" id="modalConfirmarRemocao">
+        <div class="modal-content modal-confirmacao-content">
+            <div class="modal-header">
+                <h2>Remover Servidor</h2>
+                <button class="btn-fechar" onclick="fecharModalConfirmarRemocao()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="confirmacao-pergunta">Tem certeza que deseja remover este servidor?</p>
+                <div class="confirmacao-servidor-box" id="confirmarRemocaoServidorInfo"></div>
+                <p class="confirmacao-aviso-s3">
+                    A instância e suas regras de alerta serão removidas do banco de dados e ela deixará de aparecer no painel.
+                    Os dados históricos armazenados no S3 serão mantidos e voltarão a aparecer caso o script de captura seja executado novamente nesta máquina.
+                </p>
+                <div class="confirmacao-acoes">
+                    <button type="button" class="btn-cancelar-confirmacao" onclick="fecharModalConfirmarRemocao()">Cancelar</button>
+                    <button type="button" class="btn-confirmar-exclusao" id="btnConfirmarRemocao" onclick="confirmarRemocaoInstancia()">Sim, remover servidor</button>
+                </div>
             </div>
         </div>
     </div>
@@ -232,7 +254,11 @@
         window.onclick = function (event) {
             var modalEdicao = document.getElementById('modalEditar');
             var modalNoti = document.getElementById('modalNotificacoes');
+            var modalConf = document.getElementById('modalConfirmarRemocao');
 
+            if (event.target == modalConf) {
+                fecharModalConfirmarRemocao();
+            }
             if (event.target == modalEdicao) {
                 fecharModal();
             }
