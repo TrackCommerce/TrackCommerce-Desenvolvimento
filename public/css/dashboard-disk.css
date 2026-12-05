@@ -955,6 +955,7 @@ body.modo-tela-cheia main {
 
 canvas {
     display: block;
+    width: 100% !important;
     max-width: 100%;
 }
 
@@ -1037,6 +1038,10 @@ canvas {
         overflow: visible;
     }
 
+    .topbar {
+        flex-wrap: wrap;
+    }
+
     .dashboard-rows {
         flex: none;
         overflow: visible;
@@ -1052,8 +1057,12 @@ canvas {
         grid-column: 1 / -1;
     }
 
+    .card,
+    .performance-subcard,
     .card-performance {
         flex: none;
+        height: auto;
+        overflow: visible;
     }
 
     .performance-grid {
@@ -1065,22 +1074,46 @@ canvas {
         grid-column: 1 / -1;
     }
 
-    .chart-box-disk {
-        height: 175px;
+    .disk-usage-content {
         flex: none;
+        height: auto;
+    }
+
+    .disk-chart-container {
+        flex: none;
+        height: 190px;
+    }
+
+    .chart-box-disk {
+        flex: none;
+        width: 100%;
+        height: 100%;
     }
 
     .chart-box-subcard {
-        height: 155px;
         flex: none;
+        width: 100%;
+        height: 170px;
+    }
+
+    .partition-list {
+        flex: none;
+        max-height: 280px;
+        overflow-y: auto;
+    }
+
+    .process-table-wrap {
+        flex: none;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     .kpi-cell {
-        padding: 8px 10px;
+        padding: 11px 14px;
     }
 
     .kpi-value {
-        font-size: 13px;
+        font-size: 18px;
     }
 }
 
@@ -1091,12 +1124,8 @@ canvas {
         padding: 12px 14px 18px;
     }
 
-    .topbar {
-        flex-wrap: wrap;
-    }
-
     .kpi-strip {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: 1fr;
     }
 
     .kpi-cell {
@@ -1104,13 +1133,7 @@ canvas {
         border-bottom: 1px solid #e2e8f0;
     }
 
-    .kpi-cell:nth-child(odd) {
-        border-right: 1px solid #e2e8f0;
-    }
-
     .kpi-cell:last-child {
-        grid-column: 1 / -1;
-        border-right: none;
         border-bottom: none;
     }
 
@@ -1139,11 +1162,7 @@ canvas {
     }
 
     .title-orange {
-        font-size: 18px;
-    }
-
-    .page-meta {
-        display: none;
+        font-size: 20px;
     }
 
     .topbar-right {
@@ -1162,6 +1181,11 @@ canvas {
         gap: 10px;
     }
 
+    .disk-chart-container {
+        width: 100%;
+        height: 180px;
+    }
+
     .disk-metric-container {
         width: 100%;
         flex-direction: row;
@@ -1177,29 +1201,12 @@ canvas {
         margin-top: 0;
     }
 
-    .subcard-stats {
-        flex-direction: column;
-        gap: 6px;
+    .chart-box-subcard {
+        height: 165px;
     }
 }
 
 @media (max-width: 600px) {
-    .kpi-strip {
-        grid-template-columns: 1fr;
-    }
-
-    .kpi-cell,
-    .kpi-cell:nth-child(odd),
-    .kpi-cell:nth-child(even) {
-        border-right: none;
-        border-bottom: 1px solid #e2e8f0;
-    }
-
-    .kpi-cell:last-child {
-        grid-column: auto;
-        border-bottom: none;
-    }
-
     .io-table th.col-pid,
     .io-table td.pid {
         display: none;
@@ -1210,7 +1217,7 @@ canvas {
     }
 
     .io-table {
-        font-size: 10px;
+        font-size: 12px;
     }
 }
 
@@ -1231,7 +1238,7 @@ canvas {
 
     .period-btn {
         padding: 0 7px;
-        font-size: 10px;
+        font-size: 11px;
     }
 
     .menu-btn,
@@ -1248,19 +1255,23 @@ canvas {
     .fullscreen-btn {
         height: 32px;
         padding: 0 9px;
-        font-size: 10.5px;
+        font-size: 11px;
+    }
+
+    .kpi-value {
+        font-size: 17px;
     }
 
     .metric-value {
-        font-size: 28px;
+        font-size: 30px;
     }
 
-    .chart-box-disk {
-        height: 155px;
+    .disk-chart-container {
+        height: 170px;
     }
 
     .chart-box-subcard {
-        height: 140px;
+        height: 155px;
     }
 }
 
