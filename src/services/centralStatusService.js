@@ -176,6 +176,7 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
             emAlertaAgora: false,
             temCriticoAberto: false,
             temModeradoAberto: false,
+            alertasComponentesAgora: { cpu: null, ram: null, disco: null, rede: null },
             detalheAlerta: null,
             detalheDowntime: null
         };
@@ -266,10 +267,15 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
 
                 if (emAberto && instAtiva) {
                     inst.emAlertaAgora = true;
+                    var compChave = catKey.toLowerCase();
                     if (ehCritico) {
                         inst.temCriticoAberto = true;
+                        inst.alertasComponentesAgora[compChave] = "critico";
                     } else {
                         inst.temModeradoAberto = true;
+                        if (inst.alertasComponentesAgora[compChave] !== "critico") {
+                            inst.alertasComponentesAgora[compChave] = "moderado";
+                        }
                     }
                     inst.detalheAlerta = `${item.ComponenteEmAlerta || catKey} (${severidade}) desde ${alertasS3Service.formatarDataBR(dtInicio, true)}`;
                 }
@@ -315,6 +321,10 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
                 situacaoTabela = "Moderado";
             }
 
+            var qtdComponentesEmAlertaAgora = ["cpu", "ram", "disco", "rede"].reduce(function (acc, comp) {
+                return acc + (inst.alertasComponentesAgora[comp] ? 1 : 0);
+            }, 0);
+
             tabela.push({
                 idInstancia: inst.idInstancia,
                 nome: inst.nome,
@@ -326,9 +336,35 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
                 rede: inst.rede,
                 total: inst.total,
                 downtimes: inst.downtimes,
-                situacao: situacaoTabela
+                situacao: situacaoTabela,
+                alertasComponentesAgora: inst.alertasComponentesAgora,
+                qtdComponentesEmAlertaAgora: qtdComponentesEmAlertaAgora
             });
         }
+    });
+
+    var prioridadeSituacao = {
+        "Possível Downtime": 1,
+        "Crítico": 2,
+        "Moderado": 3,
+        "Estável": 4,
+        "Inativa": 5
+    };
+
+    tabela.sort(function (a, b) {
+        var prioA = prioridadeSituacao[a.situacao] || 99;
+        var prioB = prioridadeSituacao[b.situacao] || 99;
+        if (prioA !== prioB) return prioA - prioB;
+
+        var compA = Number(a.qtdComponentesEmAlertaAgora || 0);
+        var compB = Number(b.qtdComponentesEmAlertaAgora || 0);
+        if (compB !== compA) return compB - compA;
+
+        var totA = Number(a.total || 0);
+        var totB = Number(b.total || 0);
+        if (totB !== totA) return totB - totA;
+
+        return String(a.nome || "").localeCompare(String(b.nome || ""), "pt-BR", { sensitivity: "base" });
     });
 
     return {
@@ -392,6 +428,9 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
     var diasPeriodo = new Set();
 
     var totaisAnosAnteriores = {};
+    var anoAtualInstancias = 0;
+    var anoAtualDowntime = 0;
+    var diasAnoAtual = new Set();
     var anoAnteriorInstancias = 0;
     var anoAnteriorDowntime = 0;
     var temDadosAnoAnterior = false;
@@ -463,6 +502,12 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
 
             diasGerais.add(dStr);
 
+            if (anoReg === anoAtual) {
+                diasAnoAtual.add(dStr);
+                anoAtualInstancias += valInst;
+                anoAtualDowntime += valDown;
+            }
+
             if (anoReg < anoAtual) {
                 if (!totaisAnosAnteriores[anoReg]) {
                     totaisAnosAnteriores[anoReg] = { instancias: 0, downtime: 0 };
@@ -512,6 +557,14 @@ function processarBlocosFinanceiros({ pricingJson, instancias, periodo, agora })
                 instancias: Number(periodoInstancias.toFixed(2)),
                 downtime: Number(periodoDowntime.toFixed(2)),
                 total: Number((periodoInstancias + periodoDowntime).toFixed(2))
+            },
+            anoAtual: {
+                possuiDados: diasAnoAtual.size > 0,
+                ano: anoAtual,
+                diasApurados: diasAnoAtual.size,
+                instancias: Number(anoAtualInstancias.toFixed(2)),
+                downtime: Number(anoAtualDowntime.toFixed(2)),
+                total: Number((anoAtualInstancias + anoAtualDowntime).toFixed(2))
             },
             referencias: {
                 media_todos: {
