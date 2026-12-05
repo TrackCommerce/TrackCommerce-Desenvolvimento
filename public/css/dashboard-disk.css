@@ -643,12 +643,15 @@ body.modo-tela-cheia main {
 .partition-list {
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
-    gap: 8px;
+    justify-content: flex-start;
+    gap: 14px;
     width: 100%;
     flex: 1 1 0;
     min-height: 0;
-    overflow: hidden;
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
 }
 
 .partition-item {

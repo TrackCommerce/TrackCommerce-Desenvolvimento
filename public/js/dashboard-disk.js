@@ -248,7 +248,7 @@ function renderizarParticoes(particoes) {
 
   let maisCheia = { mountpoint: '/', pct: 0 };
 
-  container.innerHTML = particoes.slice(0, 3).map((p) => {
+  container.innerHTML = particoes.map((p) => {
     const usado = Number(p.usado_gb ?? p.usadoGb) || 0;
     const total = Number(p.total_gb ?? p.totalGb) || 0;
     const pct = p.percent != null
@@ -460,7 +460,8 @@ function aplicarDashboardDisco(dados) {
     : (dados._mockInfo?.pico || 'Sem pico próximo');
   const dp60Texto = dados._mockInfo?.dp60 || (prev.status === 'critico' ? 'tendência crítica' : 'dp60 monitorado');
 
-  definirTexto('disco-total-badge', `${totalGb} GB total`);
+  const particoes = Array.isArray(disco.particoes) ? disco.particoes : [];
+  definirTexto('disco-total-badge', particoes.length > 0 ? `${particoes.length} ${particoes.length === 1 ? 'partição' : 'partições'}` : `${totalGb} GB total`);
   definirTexto('disco-pico-badge', proximoPico);
   definirTexto('disco-perf-badge', `Janela: ${periodoAtual} · ${dp60Texto}`);
 
@@ -499,7 +500,6 @@ function aplicarDashboardDisco(dados) {
     }
   }
 
-  const particoes = Array.isArray(disco.particoes) ? disco.particoes : [];
   const pctPart = (p) => {
     if (p.percent != null) return Math.round(Number(p.percent) || 0);
     const u = Number(p.usado_gb ?? p.usadoGb) || 0;
