@@ -223,6 +223,7 @@ function criarGraficoDuasLinhas(instanciaAtual, idCanvas, labels, dados1, cor1, 
           min: 0,
           suggestedMax: suggestedMax,
           ticks: {
+            maxTicksLimit: 5,
             color: '#64748b',
             font: { size: 11.5, family: "'Outfit', sans-serif", weight: '600' },
             padding: 5,
@@ -290,23 +291,29 @@ function renderizarProcessosDisco(processos) {
   const tbody = document.getElementById('tabela-processos-disco');
   if (!tbody || !Array.isArray(processos)) return;
   if (processos.length === 0) {
+    definirTexto('disco-proc-badge', 'MB/s');
     tbody.innerHTML = '<tr><td colspan="5">Sem processos de I/O registrados.</td></tr>';
     return;
   }
 
+  let totalTop5 = 0;
   tbody.innerHTML = processos.slice(0, 5).map((proc) => {
     const leitura = Number(proc.leitura_mb_s ?? proc.leituraMbS) || 0;
     const escrita = Number(proc.escrita_mb_s ?? proc.escritaMbS) || 0;
+    const total = leitura + escrita;
+    totalTop5 += total;
     return `
       <tr>
         <td class="pid">${proc.pid ?? '-'}</td>
         <td class="proc-name" title="${proc.nome || ''}">${proc.nome || 'desconhecido'}</td>
-        <td class="num proc-read">${leitura.toFixed(1)} MB/s</td>
-        <td class="num proc-write">${escrita.toFixed(1)} MB/s</td>
-        <td class="num proc-total">${(leitura + escrita).toFixed(1)} MB/s</td>
+        <td class="num proc-read">${leitura.toFixed(1)}</td>
+        <td class="num proc-write">${escrita.toFixed(1)}</td>
+        <td class="num proc-total">${total.toFixed(1)}</td>
       </tr>
     `;
   }).join('');
+
+  definirTexto('disco-proc-badge', `MB/s · Total: ${totalTop5.toFixed(1)}`);
 }
 
 function redimensionarGraficos() {
