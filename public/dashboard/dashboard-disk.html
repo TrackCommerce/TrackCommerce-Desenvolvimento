@@ -66,10 +66,6 @@
         <div class="header-block">
             <header class="topbar">
                 <div class="topbar-heading">
-                    <div class="topbar-eyebrow-row">
-                        <span class="topbar-eyebrow" id="disco-servidor-eyebrow">TrackCommerce · Servidor de Banco de Dados</span>
-                        <span class="page-meta" id="disco-meta">· 1500 GB provisionados · Limites BD: 70% atenção / 80% crítico</span>
-                    </div>
                     <div class="title-row">
                         <h1 class="title-orange">Dashboard Disco</h1>
                         <span class="server-pill atencao" id="servidor-monitorado-badge" title="Instância monitorada">
@@ -109,17 +105,7 @@
             <div class="kpi-cell">
                 <span class="kpi-label">Capacidade &amp; previsão</span>
                 <strong class="kpi-value" id="kpi-disco-espaco">810 GB de 1500 GB</strong>
-                <span class="kpi-sub" id="kpi-disco-previsao">+18 GB/dia · Próx. pico: Black Friday (3d)</span>
-            </div>
-            <div class="kpi-cell">
-                <span class="kpi-label">Taxa I/O (L / G) &amp; bloco</span>
-                <strong class="kpi-value" id="kpi-disco-io">55 MB/s · 35 MB/s</strong>
-                <span class="kpi-sub" id="kpi-disco-bloco">~692 KB/op · dp60 estável</span>
-            </div>
-            <div class="kpi-cell">
-                <span class="kpi-label">Latência (média / P95)</span>
-                <strong class="kpi-value" id="kpi-disco-latencia">9 ms · 12 ms</strong>
-                <span class="kpi-sub" id="kpi-disco-latencia-sub">L: 7 ms · G: 11 ms</span>
+                <span class="kpi-sub" id="kpi-disco-previsao">+18 GB/dia · ~14d até 80%</span>
             </div>
             <div class="kpi-cell">
                 <span class="kpi-label">Pressão IOwait &amp; Swap</span>
@@ -133,16 +119,9 @@
                 <article class="card">
                     <div class="card-header">
                         <div class="card-title-group">
-                            <h2 class="card-title-disk">Uso do disco · evolução recente</h2>
-                            <p class="card-subtitle" id="disco-uso-subtitulo">Ocupação do volume vs. limites de atenção (70%) e crítico (80%)</p>
+                            <h2 class="card-title-disk">Uso do disco · evolução</h2>
                         </div>
                         <span class="badge-pill badge-peak" id="disco-pico-badge">Black Friday em 3d</span>
-                    </div>
-
-                    <div class="chart-legend chart-legend-top">
-                        <span class="legend-item"><span class="dot d-blue"></span> Uso atual</span>
-                        <span class="legend-item"><span class="dot d-amber"></span> Atenção (70%)</span>
-                        <span class="legend-item"><span class="dot d-red"></span> Crítico (80%)</span>
                     </div>
 
                     <div class="disk-usage-content">
@@ -153,13 +132,13 @@
                         </div>
                         <div class="disk-metric-container">
                             <span class="metric-value" id="disco-uso-atual">54%</span>
-                            <span class="metric-subtitle">Uso do volume</span>
+                            <span class="metric-subtitle">Em uso</span>
                             <span class="forecast-pill" id="disco-previsao-pill">~14 dias até 80%</span>
                         </div>
                     </div>
 
                     <div class="event-strip">
-                        <span class="event-strip-text" id="disco-ultimo-evento">Último evento: operação estável sem anomalias recentes de armazenamento.</span>
+                        <span class="event-strip-text" id="disco-ultimo-evento">Sem ocorrências críticas de disco na janela atual.</span>
                         <span class="event-tag" id="disco-ultimo-evento-tag">Normal</span>
                     </div>
                 </article>
@@ -168,7 +147,6 @@
                     <div class="card-header">
                         <div class="card-title-group">
                             <h2 class="card-title-disk">Espaço por partição</h2>
-                            <p class="card-subtitle">Pontos de montagem monitorados · escala 0 a 100%</p>
                         </div>
                         <span class="badge-pill" id="disco-total-badge">1500 GB total</span>
                     </div>
@@ -186,8 +164,7 @@
                 <article class="card">
                     <div class="card-header">
                         <div class="card-title-group">
-                            <h2 class="card-title-disk">Top 5 processos · I/O de disco</h2>
-                            <p class="card-subtitle">Investigação de causa raiz (read_bytes / write_bytes)</p>
+                            <h2 class="card-title-disk">Top 5 processos · I/O</h2>
                         </div>
                         <span class="badge-pill" id="disco-proc-badge">Por volume I/O</span>
                     </div>
@@ -215,7 +192,6 @@
                 <div class="card-header">
                     <div class="card-title-group">
                         <h2 class="card-title-disk">Performance I/O de disco</h2>
-                        <p class="card-subtitle" id="disco-perf-subtitulo">Throughput (MB/s), operações por segundo (IOPS) e latência (Média vs. P95) na janela selecionada</p>
                     </div>
                     <span class="badge-pill" id="disco-perf-badge">Janela: 1h · dp60 normal</span>
                 </div>
@@ -224,21 +200,17 @@
                     <article class="performance-subcard">
                         <div class="subcard-header">
                             <h3 class="subcard-title">R/W (Throughput)</h3>
-                            <span class="subcard-unit">MB/s (base 1024)</span>
+                            <span class="subcard-unit" id="disco-bloco-badge">~692 KB/op · MB/s</span>
                         </div>
                         <div class="subcard-stats">
                             <div class="stat-box">
-                                <span class="stat-label">Leitura</span>
+                                <span class="stat-label"><span class="dot d-green"></span>Leitura</span>
                                 <span class="stat-value text-green" id="disco-bytes-read">55 MB/s</span>
                             </div>
                             <div class="stat-box">
-                                <span class="stat-label">Gravação</span>
+                                <span class="stat-label"><span class="dot d-orange"></span>Gravação</span>
                                 <span class="stat-value text-orange" id="disco-bytes-write">35 MB/s</span>
                             </div>
-                        </div>
-                        <div class="chart-legend chart-legend-subcard">
-                            <span class="legend-item"><span class="dot d-green"></span> Leitura</span>
-                            <span class="legend-item"><span class="dot d-orange"></span> Gravação</span>
                         </div>
                         <div class="chart-box-subcard">
                             <canvas id="grafico-io-bytes" role="img" aria-label="Gráfico de leitura e gravação em MB por segundo"></canvas>
@@ -252,17 +224,13 @@
                         </div>
                         <div class="subcard-stats">
                             <div class="stat-box">
-                                <span class="stat-label">Leitura</span>
+                                <span class="stat-label"><span class="dot d-green"></span>Leitura</span>
                                 <span class="stat-value text-green" id="disco-iops-read">70 IOPS</span>
                             </div>
                             <div class="stat-box">
-                                <span class="stat-label">Gravação</span>
+                                <span class="stat-label"><span class="dot d-orange"></span>Gravação</span>
                                 <span class="stat-value text-orange" id="disco-iops-write">60 IOPS</span>
                             </div>
-                        </div>
-                        <div class="chart-legend chart-legend-subcard">
-                            <span class="legend-item"><span class="dot d-green"></span> Leitura</span>
-                            <span class="legend-item"><span class="dot d-orange"></span> Gravação</span>
                         </div>
                         <div class="chart-box-subcard">
                             <canvas id="grafico-io-iops" role="img" aria-label="Gráfico de operações de leitura e gravação por segundo"></canvas>
@@ -272,21 +240,17 @@
                     <article class="performance-subcard">
                         <div class="subcard-header">
                             <h3 class="subcard-title">Latência · Média vs P95</h3>
-                            <span class="subcard-unit">ms</span>
+                            <span class="subcard-unit" id="disco-lat-badge">L: 7 ms · G: 11 ms</span>
                         </div>
                         <div class="subcard-stats">
                             <div class="stat-box">
-                                <span class="stat-label">Média</span>
+                                <span class="stat-label"><span class="dot d-blue"></span>Média</span>
                                 <span class="stat-value text-blue" id="disco-lat-media">9 ms</span>
                             </div>
                             <div class="stat-box">
-                                <span class="stat-label">Percentil 95</span>
+                                <span class="stat-label"><span class="dot d-orange"></span>Percentil 95</span>
                                 <span class="stat-value text-orange" id="disco-lat-p95">12 ms</span>
                             </div>
-                        </div>
-                        <div class="chart-legend chart-legend-subcard">
-                            <span class="legend-item"><span class="dot d-blue"></span> Média</span>
-                            <span class="legend-item"><span class="dot d-orange"></span> Percentil 95</span>
                         </div>
                         <div class="chart-box-subcard">
                             <canvas id="grafico-io-latency" role="img" aria-label="Gráfico de latência média e percentil 95"></canvas>

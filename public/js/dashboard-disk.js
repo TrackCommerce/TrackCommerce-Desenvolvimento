@@ -453,8 +453,6 @@ function aplicarDashboardDisco(dados) {
     : (dados._mockInfo?.pico || 'Sem pico próximo');
   const dp60Texto = dados._mockInfo?.dp60 || (prev.status === 'critico' ? 'tendência crítica' : 'dp60 monitorado');
 
-  definirTexto('disco-servidor-eyebrow', `TrackCommerce · ${nomeServidor}`);
-  definirTexto('disco-meta', `· ${totalGb} GB provisionados · Limites BD: ${LIMITE_MODERADO_DISCO}% atenção / ${LIMITE_CRITICO_DISCO}% crítico`);
   definirTexto('disco-total-badge', `${totalGb} GB total`);
   definirTexto('disco-pico-badge', proximoPico);
   definirTexto('disco-perf-badge', `Janela: ${periodoAtual} · ${dp60Texto}`);
@@ -482,24 +480,23 @@ function aplicarDashboardDisco(dados) {
     if (usoNum >= LIMITE_CRITICO_DISCO) {
       elKpiEstado.textContent = 'Armazenamento crítico';
       elKpiEstado.classList.add('status-critico');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Acima de ${LIMITE_CRITICO_DISCO}% (alerta Jira ativo)`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · acima de ${LIMITE_CRITICO_DISCO}% (alerta Jira ativo)`;
     } else if (usoNum >= LIMITE_MODERADO_DISCO) {
       elKpiEstado.textContent = 'Volume em atenção';
       elKpiEstado.classList.add('status-atencao');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Entre ${LIMITE_MODERADO_DISCO}% e ${LIMITE_CRITICO_DISCO}%`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · entre ${LIMITE_MODERADO_DISCO}% e ${LIMITE_CRITICO_DISCO}%`;
     } else {
       elKpiEstado.textContent = 'Operação normal';
       elKpiEstado.classList.add('status-normal');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Abaixo dos limites (${LIMITE_MODERADO_DISCO}% / ${LIMITE_CRITICO_DISCO}%)`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · limites (${LIMITE_MODERADO_DISCO}% / ${LIMITE_CRITICO_DISCO}%)`;
     }
   }
 
+  const diasAteCritico = prev.dias_ate_critico != null ? Math.round(num(prev.dias_ate_critico)) : 999;
   definirTexto('kpi-disco-espaco', `${usadoGb} GB de ${totalGb} GB`);
-  definirTexto('kpi-disco-previsao', `+${arred(prev.crescimento_gb_dia)} GB/dia · Próx. pico: ${proximoPico}`);
-  definirTexto('kpi-disco-io', `${lastByteRead} MB/s · ${lastByteWrite} MB/s`);
-  definirTexto('kpi-disco-bloco', `~${Math.round(num(atual.kb_por_op))} KB/op · ${dp60Texto}`);
-  definirTexto('kpi-disco-latencia', `${lastLatMedia} ms · ${lastLatP95} ms`);
-  definirTexto('kpi-disco-latencia-sub', `L: ${arred(lat.leitura)} ms · G: ${arred(lat.escrita)} ms`);
+  definirTexto('kpi-disco-previsao', `+${arred(prev.crescimento_gb_dia)} GB/dia · ~${diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`);
+  definirTexto('disco-bloco-badge', `~${Math.round(num(atual.kb_por_op))} KB/op · MB/s`);
+  definirTexto('disco-lat-badge', `L: ${arred(lat.leitura)} ms · G: ${arred(lat.escrita)} ms`);
 
   const iowaitPct = arred(dados.iowait_pct);
   const swapIoMbS = arred(num(dados.swap?.sin_mb_s) + num(dados.swap?.sout_mb_s));
@@ -521,7 +518,6 @@ function aplicarDashboardDisco(dados) {
   }
 
   definirTexto('disco-uso-atual', `${usoNum}%`);
-  const diasAteCritico = prev.dias_ate_critico != null ? Math.round(num(prev.dias_ate_critico)) : 999;
   const elPrevPill = document.getElementById('disco-previsao-pill');
   if (elPrevPill) {
     elPrevPill.classList.remove('warn', 'crit');
