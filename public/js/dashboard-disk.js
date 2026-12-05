@@ -126,7 +126,7 @@ function criarGraficoUsoDisco(idCanvas, labels, dados) {
         x: {
           ticks: {
             color: '#64748b',
-            font: { size: 9.5, family: "'Outfit', sans-serif", weight: '600' },
+            font: { size: 11.5, family: "'Outfit', sans-serif", weight: '600' },
             padding: 3
           },
           grid: { display: false },
@@ -138,7 +138,7 @@ function criarGraficoUsoDisco(idCanvas, labels, dados) {
           ticks: {
             stepSize: 25,
             color: '#64748b',
-            font: { size: 9.5, family: "'Outfit', sans-serif", weight: '600' },
+            font: { size: 11.5, family: "'Outfit', sans-serif", weight: '600' },
             padding: 5,
             callback: (v) => `${v}%`
           },
@@ -213,7 +213,7 @@ function criarGraficoDuasLinhas(instanciaAtual, idCanvas, labels, dados1, cor1, 
         x: {
           ticks: {
             color: '#64748b',
-            font: { size: 9.5, family: "'Outfit', sans-serif", weight: '600' },
+            font: { size: 11.5, family: "'Outfit', sans-serif", weight: '600' },
             padding: 3
           },
           grid: { display: false },
@@ -224,7 +224,7 @@ function criarGraficoDuasLinhas(instanciaAtual, idCanvas, labels, dados1, cor1, 
           suggestedMax: suggestedMax,
           ticks: {
             color: '#64748b',
-            font: { size: 9.5, family: "'Outfit', sans-serif", weight: '600' },
+            font: { size: 11.5, family: "'Outfit', sans-serif", weight: '600' },
             padding: 5,
             callback: (v) => Number.isInteger(v) ? v : ''
           },
