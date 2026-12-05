@@ -480,21 +480,49 @@ function aplicarDashboardDisco(dados) {
     if (usoNum >= LIMITE_CRITICO_DISCO) {
       elKpiEstado.textContent = 'Armazenamento crítico';
       elKpiEstado.classList.add('status-critico');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · acima de ${LIMITE_CRITICO_DISCO}% (alerta Jira ativo)`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Volume / em ${usoNum}% · acima de ${LIMITE_CRITICO_DISCO}% (alerta Jira ativo)`;
     } else if (usoNum >= LIMITE_MODERADO_DISCO) {
       elKpiEstado.textContent = 'Volume em atenção';
       elKpiEstado.classList.add('status-atencao');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · entre ${LIMITE_MODERADO_DISCO}% e ${LIMITE_CRITICO_DISCO}%`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Volume / em ${usoNum}% · entre ${LIMITE_MODERADO_DISCO}% e ${LIMITE_CRITICO_DISCO}%`;
     } else {
       elKpiEstado.textContent = 'Operação normal';
       elKpiEstado.classList.add('status-normal');
-      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `${usoNum}% em uso · limites (${LIMITE_MODERADO_DISCO}% / ${LIMITE_CRITICO_DISCO}%)`;
+      if (elKpiEstadoSub) elKpiEstadoSub.textContent = `Volume / em ${usoNum}% · limites (${LIMITE_MODERADO_DISCO}% / ${LIMITE_CRITICO_DISCO}%)`;
     }
   }
 
+  const particoes = Array.isArray(disco.particoes) ? disco.particoes : [];
+  const pctPart = (p) => {
+    if (p.percent != null) return Math.round(Number(p.percent) || 0);
+    const u = Number(p.usado_gb ?? p.usadoGb) || 0;
+    const t = Number(p.total_gb ?? p.totalGb) || 0;
+    return t > 0 ? Math.round((u / t) * 100) : 0;
+  };
+  const criticas = particoes.filter((p) => pctPart(p) >= LIMITE_CRITICO_DISCO).length;
+  const emAtencao = particoes.filter((p) => pctPart(p) >= LIMITE_MODERADO_DISCO && pctPart(p) < LIMITE_CRITICO_DISCO).length;
+  const estaveis = Math.max(0, particoes.length - criticas - emAtencao);
+  const maiorPart = particoes.reduce((top, p) => (pctPart(p) > top.pct ? { nome: p.mountpoint || '/', pct: pctPart(p) } : top), { nome: '/', pct: 0 });
+  const elVolumes = document.getElementById('kpi-disco-volumes');
+  if (elVolumes) {
+    elVolumes.classList.remove('status-normal', 'status-atencao', 'status-critico');
+    if (criticas > 0) {
+      elVolumes.textContent = `${criticas} de ${particoes.length} volumes críticos`;
+      elVolumes.classList.add('status-critico');
+    } else if (emAtencao > 0) {
+      elVolumes.textContent = `${emAtencao} de ${particoes.length} volumes em atenção`;
+      elVolumes.classList.add('status-atencao');
+    } else {
+      elVolumes.textContent = `0 de ${particoes.length} volumes em alerta`;
+      elVolumes.classList.add('status-normal');
+    }
+  }
+  definirTexto(
+    'kpi-disco-volumes-sub',
+    particoes.length > 0 ? `${estaveis} estáveis · maior: ${maiorPart.nome} (${maiorPart.pct}%)` : 'Nenhuma partição monitorada'
+  );
+
   const diasAteCritico = prev.dias_ate_critico != null ? Math.round(num(prev.dias_ate_critico)) : 999;
-  definirTexto('kpi-disco-espaco', `${usadoGb} GB de ${totalGb} GB`);
-  definirTexto('kpi-disco-previsao', `+${arred(prev.crescimento_gb_dia)} GB/dia · ~${diasAteCritico}d até ${LIMITE_CRITICO_DISCO}%`);
   definirTexto('disco-bloco-badge', `~${Math.round(num(atual.kb_por_op))} KB/op · MB/s`);
   definirTexto('disco-lat-badge', `L: ${arred(lat.leitura)} ms · G: ${arred(lat.escrita)} ms`);
 
