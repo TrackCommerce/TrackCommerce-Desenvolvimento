@@ -763,14 +763,15 @@ body.modo-tela-cheia main {
     display: flex;
     flex-direction: column;
     justify-content: space-evenly;
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
 }
 
 .io-table {
     width: 100%;
     border-collapse: collapse;
-    table-layout: fixed;
-    font-size: 13.5px;
+    table-layout: auto;
+    font-size: 13px;
 }
 
 .io-table th {
@@ -791,12 +792,10 @@ body.modo-tela-cheia main {
 }
 
 .io-table td {
-    padding: 10px 8px;
+    padding: 10px 6px;
     color: #0f172a;
     font-weight: 600;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .io-table tbody tr:nth-child(even) {
@@ -807,20 +806,25 @@ body.modo-tela-cheia main {
     color: #64748b;
     font-variant-numeric: tabular-nums;
     font-size: 12px;
-    width: 48px;
+    width: 1%;
 }
 
-.io-table th.col-pid {
-    width: 48px;
-}
-
+.io-table th.col-pid,
 .io-table th.col-num {
-    width: 68px;
+    width: 1%;
+}
+
+.io-table td.num {
+    width: 1%;
 }
 
 .proc-name {
     font-weight: 700;
     color: #0f172a;
+    max-width: 0;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .proc-read {
@@ -1207,17 +1211,13 @@ canvas {
 }
 
 @media (max-width: 600px) {
-    .io-table th.col-pid,
-    .io-table td.pid {
-        display: none;
-    }
-
-    .io-table th.col-num {
-        width: 56px;
-    }
-
     .io-table {
         font-size: 12px;
+    }
+
+    .io-table th,
+    .io-table td {
+        padding: 8px 4px;
     }
 }
 
