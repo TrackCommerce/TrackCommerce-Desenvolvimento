@@ -982,10 +982,12 @@ function configurarEventos() {
 function redimensionarGraficos() {
   clearTimeout(timerResizeGraficos);
   timerResizeGraficos = setTimeout(() => {
-    [graficoLinha, graficoModerados, graficoCriticos, graficoBarraComponentes].forEach(grafico => {
-      if (grafico && typeof grafico.resize === 'function') {
-        grafico.resize();
-      }
+    requestAnimationFrame(() => {
+      [graficoLinha, graficoModerados, graficoCriticos, graficoBarraComponentes].forEach(grafico => {
+        if (grafico && typeof grafico.resize === 'function') {
+          grafico.resize();
+        }
+      });
     });
   }, 60);
 }

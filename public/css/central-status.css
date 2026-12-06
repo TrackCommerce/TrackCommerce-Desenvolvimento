@@ -26,24 +26,16 @@ body.modo-tela-cheia .container {
 body.modo-tela-cheia .conteudo-central {
   width: 100%;
   min-height: 100vh;
-  padding: clamp(14px, 1.6vw, 24px) clamp(18px, 2vw, 30px);
+  padding: clamp(12px, 1.4vw, 22px) clamp(16px, 2vw, 28px);
 }
 
 body.modo-tela-cheia .card-kpi {
-  padding: clamp(16px, 1.5vw, 22px);
-}
-
-body.modo-tela-cheia .canvas-linha-wrap {
-  min-height: clamp(190px, 22vh, 280px);
-}
-
-body.modo-tela-cheia .barra-horizontal-wrap {
-  min-height: clamp(240px, 28vh, 380px);
+  padding: clamp(12px, 1.3vw, 20px);
 }
 
 body.modo-tela-cheia .canvas-rosca-wrap {
-  width: clamp(92px, 6.8vw, 136px);
-  height: clamp(92px, 6.8vw, 136px);
+  width: clamp(78px, 6vw, 128px);
+  height: clamp(78px, 6vw, 128px);
 }
 
 html:fullscreen,
@@ -64,10 +56,10 @@ html:-webkit-full-screen {
   width: 100%;
   min-width: 0;
   min-height: 100vh;
-  padding: clamp(14px, 1.8vw, 28px) clamp(16px, 2.2vw, 32px);
+  padding: clamp(12px, 1.5vw, 24px) clamp(16px, 2vw, 30px);
   display: flex;
   flex-direction: column;
-  gap: clamp(14px, 1.4vw, 22px);
+  gap: clamp(10px, 1.2vw, 18px);
 }
 
 /* Cabeçalho */
@@ -740,7 +732,7 @@ html:-webkit-full-screen {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: clamp(10px, 1.2vw, 16px);
   min-width: 0;
 }
 
@@ -765,11 +757,11 @@ html:-webkit-full-screen {
   background: #f8faff;
   border: 1px solid #e8eef8;
   border-radius: 14px;
-  padding: 16px 18px;
+  padding: clamp(12px, 1.2vw, 16px) clamp(14px, 1.4vw, 18px);
   box-shadow: 0 4px 12px rgba(20, 33, 61, 0.05);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   min-width: 0;
 }
@@ -848,13 +840,23 @@ html:-webkit-full-screen {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: clamp(180px, 20vh, 260px);
+  min-height: 155px;
   min-width: 0;
   overflow: hidden;
   background: #ffffff;
   border-radius: 10px;
   padding: 8px;
   border: 1px solid #edf1f7;
+}
+
+.canvas-linha-wrap > canvas {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  width: calc(100% - 16px) !important;
+  height: calc(100% - 16px) !important;
 }
 
 .totais-laterais {
@@ -903,7 +905,7 @@ html:-webkit-full-screen {
 
 .table-container {
   flex: 1;
-  min-height: clamp(170px, 20vh, 240px);
+  min-height: 140px;
   overflow-y: auto;
   overflow-x: auto;
   background: #ffffff;
@@ -930,7 +932,7 @@ html:-webkit-full-screen {
 .tabela-instancias {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .tabela-instancias thead th {
@@ -940,16 +942,36 @@ html:-webkit-full-screen {
   color: #14213d;
   font-weight: 700;
   text-align: left;
-  padding: 11px 12px;
+  padding: 9px 6px;
   border-bottom: 1px solid #e2e8f0;
   z-index: 2;
+  white-space: nowrap;
+}
+
+.tabela-instancias thead th:first-child,
+.tabela-instancias tbody td:first-child {
+  padding-left: 12px;
+}
+
+.tabela-instancias thead th:last-child,
+.tabela-instancias tbody td:last-child {
+  padding-right: 12px;
+}
+
+.tabela-instancias thead th:nth-child(n+2):nth-child(-n+6),
+.tabela-instancias tbody td:nth-child(n+2):nth-child(-n+6) {
+  text-align: center;
 }
 
 .tabela-instancias tbody td {
-  padding: 10px 12px;
+  padding: 8px 6px;
   border-bottom: 1px solid #f1f5f9;
   color: #334155;
   font-weight: 500;
+}
+
+.tabela-instancias tbody td:first-child {
+  overflow-wrap: anywhere;
 }
 
 .tabela-instancias tbody tr:last-child td {
@@ -962,10 +984,11 @@ html:-webkit-full-screen {
 
 .badge-situacao {
   display: inline-block;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .pilula-componente {
@@ -973,10 +996,10 @@ html:-webkit-full-screen {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 84px;
-  padding: 4px 8px;
+  min-width: 34px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: default;
   user-select: none;
@@ -1010,22 +1033,36 @@ html:-webkit-full-screen {
 
 .pilula-componente .pilula-estado {
   display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: inherit;
+  color: inherit;
+  box-shadow: 0 4px 12px rgba(20, 33, 61, 0.16);
+  z-index: 15;
 }
 
 .pilula-componente:hover .pilula-valor,
 .pilula-componente:focus-visible .pilula-valor {
-  display: none;
+  opacity: 0;
 }
 
 .pilula-componente:hover .pilula-estado,
 .pilula-componente:focus-visible .pilula-estado {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pilula-componente:hover,
 .pilula-componente:focus-visible {
   outline: none;
   filter: brightness(0.96);
+  z-index: 15;
 }
 
 .badge-situacao.critico {
@@ -1144,9 +1181,17 @@ html:-webkit-full-screen {
 }
 
 .canvas-rosca-wrap {
-  width: clamp(82px, 6.2vw, 128px);
-  height: clamp(82px, 6.2vw, 128px);
+  position: relative;
+  width: clamp(72px, 5.5vw, 120px);
+  height: clamp(72px, 5.5vw, 120px);
   flex-shrink: 0;
+}
+
+.canvas-rosca-wrap > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .legenda-rosca {
@@ -1176,13 +1221,23 @@ html:-webkit-full-screen {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: clamp(230px, 26vh, 360px);
+  min-height: 220px;
   min-width: 0;
   overflow: hidden;
   background: #ffffff;
   border: 1px solid #edf1f7;
   border-radius: 12px;
   padding: 12px;
+}
+
+.barra-horizontal-wrap > canvas {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  width: calc(100% - 24px) !important;
+  height: calc(100% - 24px) !important;
 }
 
 .totais-componentes-rodape {
@@ -1569,15 +1624,18 @@ html:-webkit-full-screen {
   }
 
   .canvas-linha-wrap {
-    height: 240px;
+    height: 220px;
+    min-height: 220px;
   }
 
   .table-container {
     max-height: 280px;
+    min-height: 160px;
   }
 
   .barra-horizontal-wrap {
-    height: 280px;
+    height: 260px;
+    min-height: 260px;
   }
 }
 
