@@ -595,7 +595,7 @@ function aplicarDashboardDisco(dados) {
   chartIoLatency = criarGraficoDuasLinhas(chartIoLatency, 'grafico-io-latency', labels, serieLatMedia, '#0369a1', serieLatP95, '#c2410c', 'Média', 'Percentil 95', 'ms');
 }
 
-async function carregarDashboardDisco(periodo) {
+async function carregarDashboardDisco(periodo, forcarAtualizacao = false) {
   periodoAtual = periodo || periodoAtual;
   const reqId = ++requisicaoAtual;
   const servidor = typeof obterServidorAtual === 'function' ? obterServidorAtual() : null;
@@ -610,8 +610,8 @@ async function carregarDashboardDisco(periodo) {
   }
 
   try {
-    const url = `/api/dashboard/disco?identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}`;
-    const resp = await fetch(url);
+    const url = `/api/dashboard/disco?identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}${forcarAtualizacao ? '&atualizar=1' : ''}`;
+    const resp = await fetch(url, { cache: 'no-store' });
     const payload = await resp.json().catch(() => null);
     if (!resp.ok) {
       throw new Error((payload && payload.erro) || `Erro ao consultar dados de disco (HTTP ${resp.status}).`);
@@ -636,7 +636,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   carregarDashboardDisco('1h');
-  setInterval(() => carregarDashboardDisco(periodoAtual), 180000);
+  setInterval(() => carregarDashboardDisco(periodoAtual, true), 30000);
   configurarBotaoTelaCheia();
 
   window.addEventListener('resize', () => {
