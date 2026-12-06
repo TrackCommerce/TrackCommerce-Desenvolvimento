@@ -91,6 +91,8 @@ async function ativar(req, res) {
 
     var identificador = dados.identificadorServidor.trim();
     var nome = dados.nomeServidor.trim();
+    var vcpusInformado = numeroPositivo(dados.vcpus);
+    var vcpus = vcpusInformado && vcpusInformado <= 1024 ? vcpusInformado : null;
     var detalhes = [dados.sistemaOperacional, dados.plataforma]
         .filter(function (item) { return typeof item === "string" && item.trim() !== ""; })
         .join(" - ")
@@ -112,7 +114,7 @@ async function ativar(req, res) {
             }
 
             await agenteModel.reativarInstancia(instancia.id_instancia, empresa.id_empresa, nome, detalhes || null);
-            await agenteModel.vincularComponentesPadrao(instancia.id_instancia);
+            await agenteModel.vincularComponentesPadrao(instancia.id_instancia, vcpus);
             return res.status(200).json({
                 mensagem: "Agente ativado com sucesso.",
                 id_instancia: instancia.id_instancia,
@@ -127,7 +129,7 @@ async function ativar(req, res) {
             detalhes || null,
             identificador
         );
-        await agenteModel.vincularComponentesPadrao(resultado.insertId);
+        await agenteModel.vincularComponentesPadrao(resultado.insertId, vcpus);
         return res.status(201).json({
             mensagem: "Máquina cadastrada e agente ativado com sucesso.",
             id_instancia: resultado.insertId,

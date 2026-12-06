@@ -638,14 +638,18 @@ main {
     gap: 8px;
     flex: 1 1 0;
     min-height: 0;
-    justify-content: center;
+    justify-content: flex-start;
     overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
 }
 
 .core-item {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    flex-shrink: 0;
 }
 
 .core-header {
@@ -824,6 +828,11 @@ main {
 
     .full-width {
         height: 160px;
+    }
+
+    .cores-container {
+        flex: none;
+        max-height: 260px;
     }
 }
 
