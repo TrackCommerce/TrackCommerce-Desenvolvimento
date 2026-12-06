@@ -29,6 +29,7 @@ let graficoModerados = null;
 let graficoCriticos = null;
 let graficoBarraComponentes = null;
 let timerToast = null;
+let timerResizeGraficos = null;
 
 function escapeHtml(texto) {
   return String(texto == null ? '' : texto)
@@ -979,13 +980,30 @@ function configurarEventos() {
 }
 
 function redimensionarGraficos() {
-  setTimeout(() => {
+  clearTimeout(timerResizeGraficos);
+  timerResizeGraficos = setTimeout(() => {
     [graficoLinha, graficoModerados, graficoCriticos, graficoBarraComponentes].forEach(grafico => {
       if (grafico && typeof grafico.resize === 'function') {
         grafico.resize();
       }
     });
   }, 60);
+}
+
+function configurarObservadorRedimensionamento() {
+  window.addEventListener('resize', redimensionarGraficos);
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+    window.visualViewport.addEventListener('resize', redimensionarGraficos);
+  }
+  if (typeof ResizeObserver === 'function') {
+    const observador = new ResizeObserver(() => {
+      redimensionarGraficos();
+    });
+    ['.conteudo-central', '.canvas-linha-wrap', '.barra-horizontal-wrap'].forEach(seletor => {
+      const el = document.querySelector(seletor);
+      if (el) observador.observe(el);
+    });
+  }
 }
 
 function configurarBotaoTelaCheia() {
@@ -1022,9 +1040,7 @@ function configurarBotaoTelaCheia() {
       }
     }
     document.body.classList.remove('modo-tela-cheia');
-    window.addEventListener('resize', redimensionarGraficos);
-
-  sincronizarEstado();
+    sincronizarEstado();
   }
 
   async function entrarTelaCheia() {
@@ -1038,9 +1054,7 @@ function configurarBotaoTelaCheia() {
     } catch (erro) {
       console.warn('Fallback para modo tela cheia sem API nativa:', erro);
     }
-    window.addEventListener('resize', redimensionarGraficos);
-
-  sincronizarEstado();
+    sincronizarEstado();
   }
 
   btn.addEventListener('click', () => {
@@ -1055,18 +1069,14 @@ function configurarBotaoTelaCheia() {
     if (!obterElementoFullscreen()) {
       document.body.classList.remove('modo-tela-cheia');
     }
-    window.addEventListener('resize', redimensionarGraficos);
-
-  sincronizarEstado();
+    sincronizarEstado();
   });
 
   document.addEventListener('webkitfullscreenchange', () => {
     if (!obterElementoFullscreen()) {
       document.body.classList.remove('modo-tela-cheia');
     }
-    window.addEventListener('resize', redimensionarGraficos);
-
-  sincronizarEstado();
+    sincronizarEstado();
   });
 
   document.addEventListener('keydown', e => {
@@ -1081,8 +1091,6 @@ function configurarBotaoTelaCheia() {
       sairTelaCheia();
     }
   });
-
-  window.addEventListener('resize', redimensionarGraficos);
 
   sincronizarEstado();
 }
@@ -1232,6 +1240,7 @@ async function instalarRelatorioMensalCentralS3() {
 document.addEventListener('DOMContentLoaded', () => {
   configurarEventos();
   configurarBotaoTelaCheia();
+  configurarObservadorRedimensionamento();
   carregarDadosCentralStatus(false);
   inicializarRelatorioMensalCentral();
   setInterval(() => carregarDadosCentralStatus(true), 180000);
