@@ -1257,66 +1257,47 @@ def _minuto_em_janelas(minuto_dia, janelas):
     return any(ini <= minuto_dia < fim for ini, fim in janelas)
 
 
-def GerarAlerta(dia, fator_mes=1.0):
-    """
-    Planeja os eventos do dia conforme sazonalidade mensal, fim de semana e feriados.
-    Retorna dicionário com janelas de alerta por componente e janelas de downtime (>= 6 min).
-    """
-    eh_fds = dia.weekday() >= 5
-    eh_feriado = _eh_feriado_ou_pico_ecommerce(dia)
+def GerarAlerta(
+    data_dia,
+    fator_mes=1.0,
+    forcar_cpu=False,
+    forcar_downtime=False,
+    forcar_ram=False,
+    forcar_disco=False,
+    forcar_rede=False,
+):
+    """Define se o dia terá janelas de alerta calibradas (~40/mês média, <=150 crítico) e downtimes."""
+    eh_fds = data_dia.weekday() >= 5
+    eh_feriado = _eh_feriado_ou_pico_ecommerce(data_dia)
+    eh_critico = fator_mes >= 1.25
 
-    mult_dia = fator_mes
-    if eh_fds:
-        mult_dia *= 1.45   # mais alertas nos finais de semana
-    if eh_feriado:
-        mult_dia *= 1.75   # picos em feriados / datas comerciais
+    # Probabilidades baixas para manter ~40 alertas/mês na média e <= 150 em mês crítico
+    prob_cpu = 0.08 if eh_critico else 0.025
+    prob_ram = 0.08 if eh_critico else 0.025
+    prob_disco = 0.06 if eh_critico else 0.02
+    prob_rede = 0.08 if eh_critico else 0.025
+    prob_down = 0.04 if eh_critico else 0.015
 
-    # Probabilidades diárias calibradas por componente
-    prob_cpu = min(0.85, 0.14 * mult_dia * (1.35 if eh_feriado else 1.0))
-    prob_ram = min(0.80, 0.10 * mult_dia * (1.80 if eh_feriado else 1.0))
-    prob_rede = min(0.75, 0.12 * mult_dia)
-    prob_downtime = min(0.45, 0.045 * mult_dia)
+    # Duração curta em minutos (múltiplos de 3 min): 12-18 min normal | 18-30 min crítico
+    duracao_alerta = random.choice([18, 24, 30]) if eh_critico else random.choice([12, 15, 18])
 
-    janelas_cpu = []
-    janelas_ram = []
-    janelas_rede = []
+    janelas_cpu = [_sortear_janela_alerta(preferir_noite=True, duracao_min=duracao_alerta)] if (forcar_cpu or random.random() < prob_cpu) else []
+    janelas_ram = [_sortear_janela_alerta(preferir_noite=True, duracao_min=duracao_alerta)] if (forcar_ram or random.random() < prob_ram) else []
+    janelas_disco = [_sortear_janela_alerta(preferir_noite=False, duracao_min=duracao_alerta)] if (forcar_disco or random.random() < prob_disco) else []
+    janelas_rede = [_sortear_janela_alerta(preferir_noite=True, duracao_min=duracao_alerta)] if (forcar_rede or random.random() < prob_rede) else []
+
     janelas_downtime = []
-
-    if random.random() < prob_cpu:
-        janelas_cpu.append(_sortear_janela_alerta(preferir_noite=True))
-        # Em feriados ou fins de semana pesados, pode haver uma 2ª janela no dia
-        if (eh_feriado or eh_fds) and random.random() < 0.35:
-            janelas_cpu.append(_sortear_janela_alerta(preferir_noite=False))
-
-    if random.random() < prob_ram:
-        janelas_ram.append(_sortear_janela_alerta(preferir_noite=True, duracao_min=random.choice([30, 45, 60, 90])))
-
-    if random.random() < prob_rede:
-        janelas_rede.append(_sortear_janela_alerta(preferir_noite=True, duracao_min=random.choice([18, 24, 36])))
-
-    if random.random() < prob_downtime:
-        # Downtime mínimo de 6 min (múltiplos de 3 min)
-        dur_down = random.choice([6, 9, 12, 15, 18, 24])
-        # ~80% dos downtimes acontecem logo após um pico de REDE (para o relatório detectar a correlação)
-        if random.random() < 0.80:
-            if janelas_rede:
-                dt_ini = janelas_rede[0][1]
-            else:
-                rede_ini, rede_fim = _sortear_janela_alerta(preferir_noite=True, duracao_min=random.choice([15, 21, 30]))
-                janelas_rede.append((rede_ini, rede_fim))
-                dt_ini = rede_fim
-            dt_ini = min(1440 - dur_down, (dt_ini // 3) * 3)
-        else:
-            dt_ini = (random.randint(1140, 1360) // 3) * 3  # mais comum à noite
-            dt_ini = min(1440 - dur_down, dt_ini)
-
-        janelas_downtime.append((dt_ini, dt_ini + dur_down))
+    if forcar_downtime or random.random() < prob_down:
+        dur_down = random.choice([12, 15])
+        ini_down = (random.randint(60, 1380) // 3) * 3
+        janelas_downtime.append((ini_down, min(1440, ini_down + dur_down)))
 
     return {
         "eh_fds": eh_fds,
         "eh_feriado": eh_feriado,
         "cpu": janelas_cpu,
         "ram": janelas_ram,
+        "disco": janelas_disco,
         "rede": janelas_rede,
         "downtime": janelas_downtime,
     }
@@ -1398,16 +1379,20 @@ def GerarAlertaRAM(em_alerta, hora_decimal, ram_total, swap_total, eh_feriado=Fa
     }
 
 
-def GerarAlertaDisco(disk_base_pct, hora_decimal, disk_total):
+def GerarAlertaDisco(disk_base_pct, hora_decimal, disk_total, em_alerta=False):
     """
     Gera métricas de Disco acompanhando uma tendência progressiva de crescimento (disk_base_pct),
-    permitindo projeções realistas de alerta de disco no relatório.
+    com picos acima de 86% quando em_alerta=True para garantir alertas de disco.
     """
     fator = _fator_horario_ecommerce(hora_decimal)
-    disk_pct = round(min(97.5, max(25.0, disk_base_pct + random.uniform(-0.15, 0.20))), 2)
-    em_alerta = disk_pct >= 85.0
-
     if em_alerta:
+        disk_pct = round(min(97.5, max(86.0, disk_base_pct + 18.0 + random.uniform(0.0, 4.0))), 2)
+    else:
+        disk_pct = round(min(97.5, max(25.0, disk_base_pct + random.uniform(-0.15, 0.20))), 2)
+
+    alerta_ativo = em_alerta or disk_pct >= 85.0
+
+    if alerta_ativo:
         delta_read_b = int(random.uniform(35, 110) * (1024 ** 2) * 180)
         delta_write_b = int(random.uniform(45, 140) * (1024 ** 2) * 180)
         delta_ops = random.randint(14000, 42000)
@@ -1505,7 +1490,7 @@ def executar_simulacao_24_meses():
     """
     Simula os últimos 24 meses (captura de 3 em 3 min), 1 mês a cada 20 segundos,
     com sazonalidade mensal de e-commerce, picos à noite/fins de semana/feriados,
-    tendência gradual de disco e downtimes (>= 6 min) sem geração de alertas.
+    tendência gradual de disco e downtimes (12 ou 15 min) sem geração de alertas.
     """
     print(f"\n{'=' * 100}\nINICIANDO SIMULAÇÃO HISTÓRICA ({SIMULACAO_MESES} MESES | 1 MÊS A CADA {SIMULACAO_PAUSA_MES_S}s)\n{'=' * 100}")
 
@@ -1572,25 +1557,50 @@ def executar_simulacao_24_meses():
         print(f"\n[SIMULAÇÃO {idx_mes}/{len(meses)}] Gerando mês {ano}-{mes:02d} (peso={fator_mes:.2f} | {primeiro_dia} até {ultimo_dia})...")
         dia_atual = primeiro_dia
 
+        # Garante no mínimo 2 downtimes por mês (mais em meses de pico) e alertas em RAM, DISCO e REDE
+        dias_do_mes = []
+        d_tmp = primeiro_dia
+        while d_tmp <= ultimo_dia:
+            dias_do_mes.append(d_tmp)
+            d_tmp += datetime.timedelta(days=1)
+
+        # Dentro do loop de cada mês em executar_simulacao_24_meses():
+        eh_mes_critico = fator_mes >= 1.25
+        qtd_dias_comp = 4 if eh_mes_critico else 2  # 2 dias * ~5 ciclos = ~10 por componente (~40 total/mês)
+
+        dias_down_obrigatorios = set(random.sample(dias_do_mes, min(2, len(dias_do_mes))))
+        dias_cpu_obrigatorios = set(random.sample(dias_do_mes, min(qtd_dias_comp, len(dias_do_mes))))
+        dias_ram_obrigatorios = set(random.sample(dias_do_mes, min(qtd_dias_comp, len(dias_do_mes))))
+        dias_disco_obrigatorios = set(random.sample(dias_do_mes, min(qtd_dias_comp, len(dias_do_mes))))
+        dias_rede_obrigatorios = set(random.sample(dias_do_mes, min(qtd_dias_comp, len(dias_do_mes))))
+
         while dia_atual <= ultimo_dia:
-            plano = GerarAlerta(dia_atual, fator_mes=fator_mes)
+            plano = GerarAlerta(
+                dia_atual,
+                fator_mes=fator_mes,
+                forcar_cpu=(dia_atual in dias_cpu_obrigatorios),
+                forcar_downtime=(dia_atual in dias_down_obrigatorios),
+                forcar_ram=(dia_atual in dias_ram_obrigatorios),
+                forcar_disco=(dia_atual in dias_disco_obrigatorios),
+                forcar_rede=(dia_atual in dias_rede_obrigatorios),
+            )
             eh_fds = plano["eh_fds"]
             eh_feriado = plano["eh_feriado"]
             janelas_downtime = plano["downtime"]
 
             qtd_downtimes_mes += len(janelas_downtime)
-            qtd_janelas_alerta_mes += len(plano["cpu"]) + len(plano["ram"]) + len(plano["rede"])
+            qtd_janelas_alerta_mes += (
+                len(plano["cpu"]) + len(plano["ram"]) + len(plano["disco"]) + len(plano["rede"])
+            )
 
-            # Crescimento diário realista de disco (acelera em meses de alto volume)
+            # Crescimento diário realista de disco com limpeza automática antes de 85%
             disco_base_pct += random.uniform(0.10, 0.28) * fator_mes
-            # Antes do último mês, simula limpeza/expansão de logs ao passar de 84%
-            # Assim o mês mais recente sempre entra em rampa de subida para a projeção no relatório
-            if disco_base_pct > 84.0 and idx_mes < len(meses):
-                disco_base_pct = random.uniform(56.0, 64.0)
+            if disco_base_pct > 78.0:
+                disco_base_pct = random.uniform(44.0, 56.0)
 
             linhas_sistema = []
             for minuto_dia in range(0, 1440, 3):  # de 3 em 3 minutos
-                # REGRA DE DOWNTIME (>= 6 min sem captura e sem geração de alertas)
+                # REGRA DE DOWNTIME (12 ou 15 min sem captura e sem geração de alertas)
                 if _minuto_em_janelas(minuto_dia, janelas_downtime):
                     continue
 
@@ -1601,11 +1611,12 @@ def executar_simulacao_24_meses():
 
                 alerta_cpu_agora = _minuto_em_janelas(minuto_dia, plano["cpu"])
                 alerta_ram_agora = _minuto_em_janelas(minuto_dia, plano["ram"])
+                alerta_disco_agora = _minuto_em_janelas(minuto_dia, plano["disco"])
                 alerta_rede_agora = _minuto_em_janelas(minuto_dia, plano["rede"])
 
                 c = GerarAlertaCPU(alerta_cpu_agora, hora_dec, vcpus, eh_feriado=eh_feriado, eh_fds=eh_fds)
                 r = GerarAlertaRAM(alerta_ram_agora, hora_dec, ram_total, swap_total, eh_feriado=eh_feriado)
-                d = GerarAlertaDisco(disco_base_pct, hora_dec, disk_total)
+                d = GerarAlertaDisco(disco_base_pct, hora_dec, disk_total, em_alerta=alerta_disco_agora)
                 n = GerarAlertaRede(alerta_rede_agora, hora_dec, eh_feriado=eh_feriado)
 
                 acum["swap_sin"] += r["delta_sin"]
