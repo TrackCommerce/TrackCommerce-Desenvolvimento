@@ -783,7 +783,7 @@ function aplicarLimiteInline(idElemento, limiteConfig, rotuloGrupo = '') {
     el.title = `${limiteConfig.componente || 'Componente'} (${origem})`;
 }
 
-function renderizarServerCard(instancia, statusServidor, maquina) {
+function renderizarServerCard(instancia, statusServidor, maquina, motivosStatus = null) {
     const elNome = document.getElementById('servidor-monitorado-nome');
     const elId = document.getElementById('servidor-monitorado-id');
     const elSub = document.getElementById('servidor-monitorado-sub');
@@ -807,9 +807,17 @@ function renderizarServerCard(instancia, statusServidor, maquina) {
         if (cfg) {
             elStatus.textContent = cfg.texto;
             elStatus.className = `server-status-badge ${cfg.classe}`.trim();
+            if (Array.isArray(motivosStatus) && motivosStatus.length) {
+                elStatus.title = `Motivo: ${motivosStatus.map(m => m.resumo).join(' | ')}`;
+            } else if (statusServidor === 'estavel') {
+                elStatus.title = 'Todas as métricas de rede estão dentro dos limites configurados';
+            } else {
+                elStatus.title = '';
+            }
         } else {
             elStatus.textContent = 'Indisponível';
             elStatus.className = 'server-status-badge indisponivel';
+            elStatus.title = '';
         }
     }
 
@@ -1218,7 +1226,7 @@ async function carregarDashboardRede({ periodo = periodoAtual, apenasGraficos = 
         }
 
         if (!apenasGraficos || !kpisInicializados) {
-            renderizarServerCard(payload.instancia, payload.statusServidor, payload.maquina);
+            renderizarServerCard(payload.instancia, payload.statusServidor, payload.maquina, payload.motivosStatus);
             renderizarKpisEConexoes(payload);
             kpisInicializados = true;
         }

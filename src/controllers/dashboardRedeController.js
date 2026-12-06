@@ -394,10 +394,16 @@ function mapearLimitesRede(linhasSql) {
     return limites;
 }
 
+function numeroValido(valor) {
+    if (valor === null || valor === undefined || valor === "") return null;
+    var num = Number(valor);
+    return Number.isFinite(num) ? num : null;
+}
+
 function avaliarNivelValor(valor, limite) {
     if (!limite || !limite.configurado) return "estavel";
-    var num = Number(valor);
-    if (!Number.isFinite(num)) return "estavel";
+    var num = numeroValido(valor);
+    if (num === null) return "estavel";
 
     if (limite.operador === "<=") {
         if (num <= limite.critico) return "critico";
@@ -409,40 +415,99 @@ function avaliarNivelValor(valor, limite) {
     return "estavel";
 }
 
-function calcularStatusServidorRede(redeAtual, globalping, limites) {
+function formatarMotivoStatus(rotulo, valor, limite, nivel) {
+    var op = limite.operador === "<=" ? "≤" : "≥";
+    var alvo = nivel === "critico" ? limite.critico : limite.atencao;
+    var unRaw = (limite.unidade || "").trim();
+    var un = unRaw ? (unRaw === "%" || unRaw === "ms" ? unRaw : " " + unRaw) : "";
+    var valTxt = Number.isInteger(valor) ? String(valor) : Number(valor).toFixed(1).replace(".", ",");
+    var alvoTxt = Number.isInteger(alvo) ? String(alvo) : Number(alvo).toFixed(1).replace(".", ",");
+    return {
+        metrica: rotulo,
+        nivel: nivel,
+        valor: valor,
+        limite: alvo,
+        operador: limite.operador || ">=",
+        unidade: unRaw,
+        resumo: rotulo + ": " + valTxt + un + " (" + op + " " + alvoTxt + un + ")"
+    };
+}
+
+function avaliarStatusServidorRedeDetalhado(redeAtual, globalping, limites) {
+    var lim = limites || {};
     var niveis = [];
+    var motivos = [];
+
+    function verificar(rotulo, valor, limite) {
+        var num = numeroValido(valor);
+        if (num === null || !limite || !limite.configurado) return;
+        var nivel = avaliarNivelValor(num, limite);
+        niveis.push(nivel);
+        if (nivel !== "estavel") {
+            motivos.push(formatarMotivoStatus(rotulo, num, limite, nivel));
+        }
+    }
 
     if (redeAtual) {
-        niveis.push(avaliarNivelValor(redeAtual.perda_pacotes_local, limites.perdaPacotesInterna));
-        niveis.push(avaliarNivelValor(redeAtual.conexoes && redeAtual.conexoes.established_pct, limites.conexoesEstablished));
-        niveis.push(avaliarNivelValor(redeAtual.pacotes_download_mil_m, limites.pacotesDownload));
-        niveis.push(avaliarNivelValor(redeAtual.pacotes_upload_mil_m, limites.pacotesUpload));
+        verificar("Perda local", redeAtual.perda_pacotes_local, lim.perdaPacotesInterna);
 
-        var downVal = redeAtual.volume_download_mb_m;
-        if (limites.volumeDownload && limites.volumeDownload.configurado && /mbps/i.test(limites.volumeDownload.unidade || "")) {
-            downVal = Number.isFinite(Number(redeAtual.download_bytes_s))
-                ? (Number(redeAtual.download_bytes_s) * 8) / 1000000
-                : (Number.isFinite(Number(downVal)) ? (Number(downVal) * 8) / 60 : null);
+        var conn = redeAtual.conexoes || null;
+        if (conn) {
+            var estNum = numeroValido(conn.established) || 0;
+            var twNum = numeroValido(conn.time_wait) || 0;
+            var cwNum = numeroValido(conn.close_wait) || 0;
+            var totalTcp = estNum + twNum + cwNum;
+            var totalInformado = numeroValido(conn.total);
+            if (totalTcp > 0 || (totalInformado !== null && totalInformado > 0)) {
+                verificar("ESTABLISHED", conn.established_pct, lim.conexoesEstablished);
+            }
         }
-        niveis.push(avaliarNivelValor(downVal, limites.volumeDownload));
 
-        var upVal = redeAtual.volume_upload_mb_m;
-        if (limites.volumeUpload && limites.volumeUpload.configurado && /mbps/i.test(limites.volumeUpload.unidade || "")) {
-            upVal = Number.isFinite(Number(redeAtual.upload_bytes_s))
-                ? (Number(redeAtual.upload_bytes_s) * 8) / 1000000
-                : (Number.isFinite(Number(upVal)) ? (Number(upVal) * 8) / 60 : null);
+        verificar("Pacotes Download", redeAtual.pacotes_download_mil_m, lim.pacotesDownload);
+        verificar("Pacotes Upload", redeAtual.pacotes_upload_mil_m, lim.pacotesUpload);
+
+        var downVal = numeroValido(redeAtual.volume_download_mb_m);
+        if (lim.volumeDownload && lim.volumeDownload.configurado && /mbps/i.test(lim.volumeDownload.unidade || "")) {
+            var downBytes = numeroValido(redeAtual.download_bytes_s);
+            downVal = downBytes !== null
+                ? (downBytes * 8) / 1000000
+                : (downVal !== null ? (downVal * 8) / 60 : null);
         }
-        niveis.push(avaliarNivelValor(upVal, limites.volumeUpload));
+        verificar("Volume Download", downVal, lim.volumeDownload);
+
+        var upVal = numeroValido(redeAtual.volume_upload_mb_m);
+        if (lim.volumeUpload && lim.volumeUpload.configurado && /mbps/i.test(lim.volumeUpload.unidade || "")) {
+            var upBytes = numeroValido(redeAtual.upload_bytes_s);
+            upVal = upBytes !== null
+                ? (upBytes * 8) / 1000000
+                : (upVal !== null ? (upVal * 8) / 60 : null);
+        }
+        verificar("Volume Upload", upVal, lim.volumeUpload);
     }
 
     if (globalping) {
-        niveis.push(avaliarNivelValor(globalping.latencia_externa_ms, limites.pingRotaExterna));
-        niveis.push(avaliarNivelValor(globalping.perda_externa_pacotes, limites.perdaPacotesExterna));
+        verificar("Ping Externo", globalping.latencia_externa_ms, lim.pingRotaExterna);
+        verificar("Perda Externa", globalping.perda_externa_pacotes, lim.perdaPacotesExterna);
     }
 
-    if (niveis.includes("critico")) return "critico";
-    if (niveis.includes("atencao")) return "atencao";
-    return "estavel";
+    var status = "estavel";
+    if (niveis.includes("critico")) {
+        status = "critico";
+    } else if (niveis.includes("atencao")) {
+        status = "atencao";
+    }
+
+    // Ordena críticos antes de atenção
+    motivos.sort(function (a, b) {
+        if (a.nivel === b.nivel) return 0;
+        return a.nivel === "critico" ? -1 : 1;
+    });
+
+    return { status: status, motivos: motivos };
+}
+
+function calcularStatusServidorRede(redeAtual, globalping, limites) {
+    return avaliarStatusServidorRedeDetalhado(redeAtual, globalping, limites).status;
 }
 
 async function obterDadosRede(req, res) {
@@ -618,13 +683,14 @@ async function obterDadosRede(req, res) {
         || globalpingGold.perda_externa_pct !== null && globalpingGold.perda_externa_pct !== undefined
     ));
 
-    var statusServidor = calcularStatusServidorRede(redeAtual, temGlobalping ? globalpingGold : null, limites);
+    var avaliacaoStatus = avaliarStatusServidorRedeDetalhado(redeAtual, temGlobalping ? globalpingGold : null, limites);
 
     return res.status(200).json({
         instancia: instanciaPayload,
         periodo: periodo,
         atualizadoEm: new Date().toISOString(),
-        statusServidor: statusServidor,
+        statusServidor: avaliacaoStatus.status,
+        motivosStatus: avaliacaoStatus.motivos,
         fontes: {
             banco: true,
             limites: limitesOk,
@@ -706,6 +772,8 @@ async function obterDadosRede(req, res) {
 module.exports = {
     obterDadosRede,
     mapearLimitesRede,
+    avaliarNivelValor,
+    avaliarStatusServidorRedeDetalhado,
     calcularStatusServidorRede,
     agregarHistoricoEmJanelas,
     CONFIG_PERIODO
