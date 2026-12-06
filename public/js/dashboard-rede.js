@@ -10,8 +10,16 @@ let periodoAtual = '1h';
 let requisicaoAtual = 0;
 let kpisInicializados = false;
 let limitesAtuais = null;
+let modoRotaExternaAtual = 'globalping';
 let timerResizeGraficos = null;
 let observadorResizeGraficos = null;
+
+const ALVOS_PING_SAIDA_LOCAL = {
+    '1.1.1.1': 'Cloudflare',
+    '1.0.0.1': 'Cloudflare',
+    '8.8.8.8': 'Google',
+    '8.8.4.4': 'Google'
+};
 
 const ROTULO_PERIODO_GRAFICO = {
     '1h': 'Gráfico: 1h (3m)',
@@ -808,11 +816,21 @@ function renderizarServerCard(instancia, statusServidor, maquina) {
     }
 }
 
+function detectarModoRotaExterna(targetHost) {
+    const hostLimpo = String(targetHost || '').trim();
+    const provedor = ALVOS_PING_SAIDA_LOCAL[hostLimpo] || null;
+    if (provedor) {
+        return { modo: 'saida', ehSaida: true, host: hostLimpo, provedor };
+    }
+    return { modo: 'globalping', ehSaida: false, host: hostLimpo, provedor: null };
+}
+
 function avaliarRotaExternaGold(globalping, limites) {
     const regiao = globalping.regiao || 'BR';
     const perdaPacotes = globalping.perdaExternaPacotes;
     const perdaPct = globalping.perdaExternaPct;
     const latencia = globalping.latenciaExternaMs;
+    const infoModo = detectarModoRotaExterna(globalping.targetHost);
 
     const limPing = limites && limites.pingRotaExterna && limites.pingRotaExterna.configurado
         ? limites.pingRotaExterna
@@ -826,7 +844,8 @@ function avaliarRotaExternaGold(globalping, limites) {
     const pctPacotesTexto = perdaPacotes != null
         ? `${pctTexto} (${formatarNumero(perdaPacotes, 0)} pct)`
         : pctTexto;
-    const subtitulo = `Atualização 3m (Gold) • ${pctTexto} (${latTexto})`;
+    const origemSub = infoModo.ehSaida ? 'Ping de saída' : 'Globalping';
+    const subtitulo = `${origemSub} • ${pctTexto} (${latTexto})`;
 
     const criticoLat = Boolean(limPing && latencia != null && Number(latencia) >= limPing.critico);
     const atencaoLat = Boolean(!criticoLat && limPing && latencia != null && Number(latencia) >= limPing.atencao);
@@ -847,14 +866,34 @@ function avaliarRotaExternaGold(globalping, limites) {
         textoStatus = 'Atenção';
     }
 
-    const destino = globalping.targetHost ? `${regiao} • ${globalping.targetHost}` : regiao;
+    const destino = infoModo.ehSaida
+        ? `Servidor → ${infoModo.host}`
+        : (infoModo.host ? `${regiao} → ${infoModo.host}` : regiao);
+
+    const destinoTitle = infoModo.ehSaida
+        ? `Ping de saída (fallback local): Servidor → ${infoModo.host} (${infoModo.provedor})`
+        : (infoModo.host
+            ? `Ping de entrada (Globalping): Sonda ${regiao} → Servidor ${infoModo.host}`
+            : `Ping de entrada (Globalping): Sonda ${regiao}`);
 
     return {
+        modo: infoModo.modo,
+        ehSaida: infoModo.ehSaida,
         classe,
         textoStatus,
+        tituloBloco: infoModo.ehSaida ? 'Rota Externa • Ping de Saída' : 'Globalping • Rota Externa',
+        tooltipBloco: infoModo.ehSaida
+            ? 'Fallback local (NAT/CGNAT): o próprio servidor envia ping para a internet para medir latência e perda na rota de saída.'
+            : 'Monitoramento externo via Globalping: sonda externa envia ping para o endereço público do servidor.',
+        labelDestino: infoModo.ehSaida ? 'Direção / Destino' : 'Origem → Alvo',
+        labelKpiPerda: infoModo.ehSaida ? 'Perda externa (Ping de saída)' : 'Perda externa (Globalping)',
+        labelLegenda: infoModo.ehSaida
+            ? 'Pacotes perdidos externos — Ping de saída'
+            : 'Pacotes perdidos externos — Globalping',
         latTexto,
         pctPacotesTexto,
         destino,
+        destinoTitle,
         classeLatencia,
         classePerda,
         textoSubtitulo: subtitulo
@@ -862,15 +901,23 @@ function avaliarRotaExternaGold(globalping, limites) {
 }
 
 function renderizarStatusGlobalping(blocoGlobalping, limites) {
+    const elResumo = document.getElementById('globalping-summary');
+    const elTitulo = document.getElementById('globalping-titulo');
     const elPill = document.getElementById('globalping-status-pill');
     const elPillText = document.getElementById('globalping-status-text');
     const elLat = document.getElementById('globalping-latencia-valor');
     const elPerda = document.getElementById('globalping-perda-valor');
+    const elRegiaoLabel = document.getElementById('globalping-regiao-label');
     const elRegiao = document.getElementById('globalping-regiao-valor');
+    const elKpiLabel = document.getElementById('perda-externa-kpi-label');
+    const elLegenda = document.getElementById('legenda-perda-externa-texto');
     const elSub = document.getElementById('rede-rota-externa-sub');
     const elExtNum = document.getElementById('rede-pacotes-externos-num');
 
     if (!blocoGlobalping || !blocoGlobalping.ok || !blocoGlobalping.dados) {
+        modoRotaExternaAtual = 'globalping';
+        if (elResumo) elResumo.title = '';
+        if (elTitulo) elTitulo.textContent = 'Rota Externa • Globalping';
         if (elPill) elPill.className = 'status-pill indisponivel';
         if (elPillText) elPillText.textContent = 'Indisponível';
         if (elLat) {
@@ -881,18 +928,24 @@ function renderizarStatusGlobalping(blocoGlobalping, limites) {
             elPerda.textContent = '--';
             elPerda.className = '';
         }
+        if (elRegiaoLabel) elRegiaoLabel.textContent = 'Origem → Alvo';
         if (elRegiao) {
             elRegiao.textContent = '--';
             elRegiao.title = '';
         }
-        if (elSub) elSub.textContent = (blocoGlobalping && blocoGlobalping.erro) || 'Sem leitura Globalping no Bucket Gold';
+        if (elKpiLabel) elKpiLabel.textContent = 'Perda externa (Rota externa)';
+        if (elLegenda) elLegenda.textContent = 'Pacotes perdidos externos — Rota externa';
+        if (elSub) elSub.textContent = (blocoGlobalping && blocoGlobalping.erro) || 'Sem leitura externa no Bucket Gold';
         if (elExtNum) elExtNum.textContent = '--';
         return;
     }
 
     const dados = blocoGlobalping.dados;
     const avaliacao = avaliarRotaExternaGold(dados, limites);
+    modoRotaExternaAtual = avaliacao.modo;
 
+    if (elResumo) elResumo.title = avaliacao.tooltipBloco;
+    if (elTitulo) elTitulo.textContent = avaliacao.tituloBloco;
     if (elPill) elPill.className = `status-pill ${avaliacao.classe}`;
     if (elPillText) elPillText.textContent = avaliacao.textoStatus;
     if (elLat) {
@@ -903,10 +956,13 @@ function renderizarStatusGlobalping(blocoGlobalping, limites) {
         elPerda.textContent = avaliacao.pctPacotesTexto;
         elPerda.className = avaliacao.classePerda;
     }
+    if (elRegiaoLabel) elRegiaoLabel.textContent = avaliacao.labelDestino;
     if (elRegiao) {
         elRegiao.textContent = avaliacao.destino;
-        elRegiao.title = avaliacao.destino;
+        elRegiao.title = avaliacao.destinoTitle;
     }
+    if (elKpiLabel) elKpiLabel.textContent = avaliacao.labelKpiPerda;
+    if (elLegenda) elLegenda.textContent = avaliacao.labelLegenda;
     if (elSub) elSub.textContent = avaliacao.textoSubtitulo;
     if (elExtNum) elExtNum.textContent = formatarNumero(dados.perdaExternaPacotes, 0);
 }
@@ -1037,11 +1093,14 @@ function renderizarApenasGraficos(series, periodo, limites) {
     limparErroGrafico('wrap-grafico-trafego-mb');
     limparErroGrafico('wrap-grafico-trafego-pacotes');
 
-    // Gráfico 1: Perda de pacotes (Local + Globalping do Gold)
+    // Gráfico 1: Perda de pacotes (Local + Rota Externa do Gold)
     const configLimitesPerda = extrairConfigLimitesGrafico([
         { cfg: lim.perdaPacotesInterna, prefixo: 'Local', usarParaFaixa: true },
         { cfg: lim.perdaPacotesExterna, prefixo: 'Ext' }
     ]);
+    const labelSerieExterna = modoRotaExternaAtual === 'saida'
+        ? 'Pacotes perdidos externos (Ping de saída)'
+        : 'Pacotes perdidos externos (Globalping)';
     graficoPerda = destruirGrafico(graficoPerda);
     graficoPerda = criarGraficoRede('grafico-pacotes-perdidos', labels, series.perda_local_pacotes || [], {
         cor: '#e54d15',
@@ -1049,7 +1108,7 @@ function renderizarApenasGraficos(series, periodo, limites) {
         unidade: 'pacotes',
         dadosExternos: series.perda_externa_pacotes || [],
         corExterna: '#7c3aed',
-        labelExterna: 'Pacotes perdidos externos (Globalping)',
+        labelExterna: labelSerieExterna,
         unidadeExterna: 'pacotes',
         timestamps: timestamps,
         configLimites: configLimitesPerda

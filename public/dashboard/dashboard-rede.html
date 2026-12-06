@@ -99,9 +99,9 @@
                 </div>
             </div>
 
-            <div class="globalping-summary" id="globalping-summary" aria-label="Monitoramento de rota externa Globalping">
+            <div class="globalping-summary" id="globalping-summary" aria-label="Monitoramento de rota externa">
                 <div class="globalping-summary-top">
-                    <span class="globalping-title">Globalping • Rota Externa</span>
+                    <span class="globalping-title" id="globalping-titulo">Globalping • Rota Externa</span>
                     <span class="status-pill indisponivel" id="globalping-status-pill" title="Monitoramento externo (Bucket Gold)">
                         <i class="pill-dot"></i>
                         <span id="globalping-status-text">Carregando...</span>
@@ -117,7 +117,7 @@
                         <strong id="globalping-perda-valor">--</strong>
                     </div>
                     <div class="gp-metric">
-                        <span>Região / Destino</span>
+                        <span id="globalping-regiao-label">Origem → Alvo</span>
                         <strong id="globalping-regiao-valor">--</strong>
                     </div>
                 </div>
@@ -156,7 +156,7 @@
                         <span class="badge badge-trend packet-kpi-trend" id="perda-local-variacao-badge">Tendência desde última hora: --</span>
                     </div>
                     <div class="packet-kpi-box">
-                        <span class="packet-kpi-label"><i class="dot line-dot-external"></i>Perda externa (Globalping)</span>
+                        <span class="packet-kpi-label"><i class="dot line-dot-external"></i><span id="perda-externa-kpi-label">Perda externa (Globalping)</span></span>
                         <div class="packet-kpi-value">
                             <strong id="rede-pacotes-externos-num">--</strong>
                             <span>pacotes</span>
@@ -177,7 +177,7 @@
                 <div class="axis" id="axis-pacotes-perdidos"></div>
                 <div class="chart-legend">
                     <span class="legend-item"><i class="dot line-dot-loss"></i>Pacotes perdidos (interno)</span>
-                    <span class="legend-item"><i class="dot line-dot-external"></i>Pacotes perdidos externos — Globalping</span>
+                    <span class="legend-item"><i class="dot line-dot-external"></i><span id="legenda-perda-externa-texto">Pacotes perdidos externos — Globalping</span></span>
                     <span class="legend-item"><i class="legend-dash dash-atencao"></i>Limite Atenção</span>
                     <span class="legend-item"><i class="legend-dash dash-critico"></i>Limite Crítico</span>
                 </div>
