@@ -1,3 +1,22 @@
+const LIMITE_DOWNTIME_MS = 6 * 60 * 1000;
+
+function parsearDataCaptura(captura) {
+    if (!captura) return null;
+    const texto = String(captura).trim();
+    if (!texto) return null;
+    const normalizado = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(texto)
+        ? texto.replace(/\s+/, "T")
+        : texto;
+    const data = new Date(normalizado);
+    return Number.isFinite(data.getTime()) ? data : null;
+}
+
+function verificarPossivelDowntime(captura, agoraMs = Date.now()) {
+    const data = parsearDataCaptura(captura);
+    if (!data) return false;
+    return (agoraMs - data.getTime()) > LIMITE_DOWNTIME_MS;
+}
+
 let id = sessionStorage.ID_USUARIO;
 console.log("ID do Usuário:", id);
 
@@ -68,8 +87,13 @@ async function listarInstancias() {
             }
         }
         await Promise.all(Array.from({ length: Math.min(instancias.length, 5) }, carregar));
-        const ordem = { critico: 0, atencao: 1, normal: 2 };
-        instancias.sort((a, b) => (ordem[a.dados?.status] ?? 3) - (ordem[b.dados?.status] ?? 3));
+        const agoraMs = Date.now();
+        instancias.forEach(instancia => {
+            instancia.emDowntime = Boolean(instancia.dados && verificarPossivelDowntime(instancia.dados.captura, agoraMs));
+            instancia.statusPainel = instancia.emDowntime ? "downtime" : (instancia.dados?.status || "");
+        });
+        const ordem = { downtime: 0, critico: 1, atencao: 2, normal: 3 };
+        instancias.sort((a, b) => (ordem[a.statusPainel] ?? 4) - (ordem[b.statusPainel] ?? 4));
         container.replaceChildren();
         if (!instancias.length) container.textContent = "Sem instâncias cadastradas";
         const COMPONENTES = [
@@ -80,8 +104,8 @@ async function listarInstancias() {
         ];
         instancias.forEach(instancia => {
             const dados = instancia.dados;
-            const cores = { critico: "vermelho", atencao: "amarelo", normal: "verde" };
-            const cor = cores[dados?.status] || "indisponivel";
+            const cores = { downtime: "roxo", critico: "vermelho", atencao: "amarelo", normal: "verde" };
+            const cor = cores[instancia.statusPainel] || "indisponivel";
             const card = document.createElement("div");
             card.className = "card";
             card.innerHTML = `
@@ -94,7 +118,9 @@ async function listarInstancias() {
             card.querySelector(".icone").classList.add(cor);
             const status = card.querySelector(".status");
             status.classList.add(`${cor}-texto`);
-            status.textContent = dados ? dados.statusTexto : instancia.erroMetricas;
+            status.textContent = instancia.emDowntime
+                ? "Possível Downtime"
+                : (dados ? dados.statusTexto : instancia.erroMetricas);
             if (dados?.geral?.saude) {
                 const titulo = card.querySelector(".titulo-status");
                 COMPONENTES.forEach(([chave, icone, label]) => {
@@ -109,14 +135,23 @@ async function listarInstancias() {
             const nome = dados?.nome || instancia.nome || "Nome indisponível";
             card.querySelector("h3").textContent = nome;
             card.querySelector("p").textContent = instancia.descricao || "Nenhuma descrição definida ainda.";
-            card.querySelector("small").textContent = dados ? `Última captura: ${new Date(dados.captura).toLocaleString("pt-BR")} · Status online desconhecido` : "Status online desconhecido";
+            const smallEl = card.querySelector("small");
+            const dataCaptura = dados ? parsearDataCaptura(dados.captura) : null;
+            if (dataCaptura) {
+                smallEl.textContent = `Última captura: ${dataCaptura.toLocaleString("pt-BR")}`;
+            } else {
+                smallEl.remove();
+            }
             if (podeEditar) card.querySelector(".btn-editar").addEventListener("click", () => prepararEdicao(instancia.id_instancia));
             const link = card.querySelector("a.botao");
             link.href = `dashboard/dashboard-geral.html?identificador=${encodeURIComponent(instancia.identificador)}`;
             link.addEventListener("click", () => {
                 sessionStorage.setItem("SERVIDOR_SELECIONADO_IDENTIFICADOR", instancia.identificador);
                 sessionStorage.setItem("SERVIDOR_SELECIONADO_NOME", nome);
-                sessionStorage.setItem("SERVIDOR_SELECIONADO_STATUS", dados?.status === "normal" ? "estavel" : (dados?.status || ""));
+                sessionStorage.setItem(
+                    "SERVIDOR_SELECIONADO_STATUS",
+                    instancia.emDowntime ? "downtime" : (dados?.status === "normal" ? "estavel" : (dados?.status || ""))
+                );
             });
             container.appendChild(card);
         });

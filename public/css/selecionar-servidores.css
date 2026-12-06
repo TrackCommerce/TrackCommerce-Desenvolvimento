@@ -82,6 +82,10 @@ body {
 	background: #ffd8d8;
 }
 
+.roxo {
+	background: #f3e8ff;
+}
+
 .texto {
 	flex: 1;
 }
@@ -136,6 +140,11 @@ body {
 .vermelho-texto {
 	background: #ffd8d8;
 	color: #b90000;
+}
+
+.roxo-texto {
+	background: #f3e8ff;
+	color: #6b21a8;
 }
 
 .indisponivel, .indisponivel-texto {
