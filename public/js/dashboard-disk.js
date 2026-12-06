@@ -1,5 +1,5 @@
-let LIMITE_MODERADO_DISCO = 70;
-let LIMITE_CRITICO_DISCO = 80;
+let LIMITE_MODERADO_DISCO = 80;
+let LIMITE_CRITICO_DISCO = 90;
 let requisicaoAtual = 0;
 
 let chartUsoDisco = null;
@@ -306,8 +306,8 @@ function renderizarProcessosDisco(processos) {
       <tr>
         <td class="pid">${proc.pid ?? '-'}</td>
         <td class="proc-name" title="${proc.nome || ''}">${proc.nome || 'desconhecido'}</td>
-        <td class="num proc-read">${leitura.toFixed(1)}</td>
-        <td class="num proc-write">${escrita.toFixed(1)}</td>
+        <td class="num proc-read">${leitura.toFixed(1)} MB/s</td>
+        <td class="num proc-write">${escrita.toFixed(1)} MB/s</td>
         <td class="num proc-total">${total.toFixed(1)}</td>
       </tr>
     `;
@@ -443,8 +443,8 @@ function aplicarDashboardDisco(dados) {
   const prev = disco.previsao || {};
   const s = dados.series || {};
 
-  LIMITE_MODERADO_DISCO = num(dados.limites?.armazenamento?.moderado, 70);
-  LIMITE_CRITICO_DISCO = num(dados.limites?.armazenamento?.critico, 80);
+  LIMITE_MODERADO_DISCO = num(dados.limites?.armazenamento?.moderado, 80);
+  LIMITE_CRITICO_DISCO = num(dados.limites?.armazenamento?.critico, 90);
 
   const nomeServidor = dados.instancia?.nome || 'Servidor';
   const identificador = dados.instancia?.identificador || '';
@@ -595,7 +595,7 @@ function aplicarDashboardDisco(dados) {
   chartIoLatency = criarGraficoDuasLinhas(chartIoLatency, 'grafico-io-latency', labels, serieLatMedia, '#0369a1', serieLatP95, '#c2410c', 'Média', 'Percentil 95', 'ms');
 }
 
-async function carregarDashboardDisco(periodo) {
+async function carregarDashboardDisco(periodo, forcarAtualizacao = false) {
   periodoAtual = periodo || periodoAtual;
   const reqId = ++requisicaoAtual;
   const servidor = typeof obterServidorAtual === 'function' ? obterServidorAtual() : null;
@@ -610,8 +610,8 @@ async function carregarDashboardDisco(periodo) {
   }
 
   try {
-    const url = `/api/dashboard/disco?identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}`;
-    const resp = await fetch(url);
+    const url = `/api/dashboard/disco?identificador=${encodeURIComponent(identificador)}&periodo=${encodeURIComponent(periodoAtual)}${forcarAtualizacao ? '&atualizar=1' : ''}`;
+    const resp = await fetch(url, { cache: 'no-store' });
     const payload = await resp.json().catch(() => null);
     if (!resp.ok) {
       throw new Error((payload && payload.erro) || `Erro ao consultar dados de disco (HTTP ${resp.status}).`);
@@ -636,7 +636,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   carregarDashboardDisco('1h');
-  setInterval(() => carregarDashboardDisco(periodoAtual), 180000);
+  setInterval(() => carregarDashboardDisco(periodoAtual, true), 30000);
   configurarBotaoTelaCheia();
 
   window.addEventListener('resize', () => {
