@@ -741,10 +741,12 @@ function aplicarBadgeTendencia(idBadge, tendenciaObj, { menorPior = false } = {}
 
     if (!tendenciaObj || typeof tendenciaObj.texto !== 'string') {
         el.textContent = 'Tendência desde última hora: --';
+        el.title = '';
         return;
     }
 
     el.textContent = tendenciaObj.texto;
+    el.title = tendenciaObj.texto;
     if (tendenciaObj.direcao === 'alta') {
         el.classList.add(menorPior ? 'trend-baixa' : 'trend-alta');
     } else if (tendenciaObj.direcao === 'baixa') {
@@ -886,7 +888,7 @@ function avaliarRotaExternaGold(globalping, limites) {
             ? 'Fallback local (NAT/CGNAT): o próprio servidor envia ping para a internet para medir latência e perda na rota de saída.'
             : 'Monitoramento externo via Globalping: sonda externa envia ping para o endereço público do servidor.',
         labelDestino: infoModo.ehSaida ? 'Direção / Destino' : 'Origem → Alvo',
-        labelKpiPerda: infoModo.ehSaida ? 'Perda externa (Ping de saída)' : 'Perda externa (Globalping)',
+        labelKpiPerda: infoModo.ehSaida ? 'Externa (Ping de saída)' : 'Externa (Globalping)',
         labelLegenda: infoModo.ehSaida
             ? 'Pacotes perdidos externos — Ping de saída'
             : 'Pacotes perdidos externos — Globalping',
@@ -933,7 +935,7 @@ function renderizarStatusGlobalping(blocoGlobalping, limites) {
             elRegiao.textContent = '--';
             elRegiao.title = '';
         }
-        if (elKpiLabel) elKpiLabel.textContent = 'Perda externa (Rota externa)';
+        if (elKpiLabel) elKpiLabel.textContent = 'Externa (Rota externa)';
         if (elLegenda) elLegenda.textContent = 'Pacotes perdidos externos — Rota externa';
         if (elSub) elSub.textContent = (blocoGlobalping && blocoGlobalping.erro) || 'Sem leitura externa no Bucket Gold';
         if (elExtNum) elExtNum.textContent = '--';
@@ -969,7 +971,7 @@ function renderizarStatusGlobalping(blocoGlobalping, limites) {
 
 function renderizarTodosLimites(limites) {
     const lim = limites || {};
-    aplicarLimiteInline('ping-ext-limite-texto', lim.pingRotaExterna, 'Ping externo');
+    aplicarLimiteInline('ping-ext-limite-texto', lim.pingRotaExterna, 'Ping');
     aplicarLimiteInline('conexoes-limite-texto', lim.conexoesEstablished, 'ESTABLISHED');
     aplicarLimiteInline('perda-int-limite-texto', lim.perdaPacotesInterna, 'Local');
     aplicarLimiteInline('perda-ext-limite-texto', lim.perdaPacotesExterna, 'Externo');

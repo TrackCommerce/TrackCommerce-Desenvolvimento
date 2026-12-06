@@ -57,7 +57,7 @@
         <header class="topbar">
             <div class="topbar-left">
                 <h1 class="title-orange">Dashboard Rede</h1>
-                <p class="topbar-subtitle" id="origem-dados">Monitoramento em tempo real de perda de pacotes, rota externa, conexões e tráfego.</p>
+                <p class="topbar-subtitle" id="origem-dados">Perda de pacotes, rota externa, conexões e tráfego</p>
             </div>
             <div class="topbar-right">
                 <div class="period-filter-wrap" title="Altera apenas o intervalo exibido nos gráficos (dados atualizam a cada 3 minutos)">
@@ -84,7 +84,7 @@
         <section class="card server-card" aria-label="Servidor monitorado e rota externa">
             <div class="server-info">
                 <span class="server-icon" aria-hidden="true">
-                    <svg width="19" height="19" class="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="18" height="18" class="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="3" y="3" width="18" height="8" rx="2" />
                         <rect x="3" y="13" width="18" height="8" rx="2" />
                         <path d="M7 7h.01M7 17h.01M11 7h6M11 17h6" />
@@ -95,17 +95,22 @@
                         <h2 id="servidor-monitorado-nome">Carregando instância...</h2>
                         <span class="server-status-badge" id="servidor-status">—</span>
                     </div>
-                    <p id="servidor-monitorado-sub">Monitoramento de rede do servidor <span id="servidor-monitorado-id"></span></p>
+                    <p id="servidor-monitorado-sub">Monitoramento de rede <span id="servidor-monitorado-id"></span></p>
                 </div>
             </div>
 
             <div class="globalping-summary" id="globalping-summary" aria-label="Monitoramento de rota externa">
                 <div class="globalping-summary-top">
-                    <span class="globalping-title" id="globalping-titulo">Globalping • Rota Externa</span>
-                    <span class="status-pill indisponivel" id="globalping-status-pill" title="Monitoramento externo (Bucket Gold)">
-                        <i class="pill-dot"></i>
-                        <span id="globalping-status-text">Carregando...</span>
-                    </span>
+                    <div class="globalping-head-left">
+                        <span class="globalping-title" id="globalping-titulo">Globalping • Rota Externa</span>
+                        <span class="status-pill indisponivel" id="globalping-status-pill" title="Monitoramento externo (Bucket Gold)">
+                            <i class="pill-dot"></i>
+                            <span id="globalping-status-text">Carregando...</span>
+                        </span>
+                    </div>
+                    <p class="limite-inline globalping-limites" id="ping-ext-limite-texto" title="Limites de alerta para ping da rota externa (Banco de Dados)">
+                        <span class="limite-grupo-titulo">Ping:</span> Atenção <strong class="val-atencao">--</strong> <span class="limite-sep">•</span> Crítico <strong class="val-critico">--</strong>
+                    </p>
                 </div>
                 <div class="globalping-metrics-row">
                     <div class="gp-metric">
@@ -113,56 +118,56 @@
                         <strong id="globalping-latencia-valor">-- ms</strong>
                     </div>
                     <div class="gp-metric">
-                        <span>Perda externa</span>
+                        <span>Perda</span>
                         <strong id="globalping-perda-valor">--</strong>
                     </div>
-                    <div class="gp-metric">
+                    <div class="gp-metric gp-metric-destino">
                         <span id="globalping-regiao-label">Origem → Alvo</span>
                         <strong id="globalping-regiao-valor">--</strong>
                     </div>
                 </div>
-                <p class="limite-inline globalping-limites" id="ping-ext-limite-texto" title="Limites de alerta para ping da rota externa (Banco de Dados)">
-                    <span class="limite-grupo-titulo">Ping externo:</span> Atenção <strong class="val-atencao">--</strong> <span class="limite-sep">•</span> Crítico <strong class="val-critico">--</strong>
-                </p>
             </div>
 
             <div class="capture">
                 <span>Última captura</span>
                 <strong id="ultima-captura">—</strong>
-                <small id="ultima-captura-origem">Atualização a cada 3 minutos</small>
             </div>
         </section>
 
         <section class="top-grid">
             <article class="card packet-card">
                 <div class="card-header">
-                    <div>
+                    <div class="card-title-inline">
                         <h2>Perda de pacotes</h2>
-                        <p>Dados atualizados a cada 3 minutos</p>
                     </div>
                     <div class="card-header-badges">
-                        <span class="badge badge-scope">Atualização 3m</span>
+                        <span class="badge badge-scope">3m</span>
                         <span class="badge badge-periodo-grafico" data-badge-periodo>Gráfico: 1h (3m)</span>
                     </div>
                 </div>
                 <div class="packet-kpi-grid">
                     <div class="packet-kpi-box">
-                        <span class="packet-kpi-label"><i class="dot line-dot-loss"></i>Perda local (EC2)</span>
-                        <div class="packet-kpi-value">
-                            <strong id="rede-pacotes-perdidos-num">--</strong>
-                            <span>pacotes</span>
+                        <div class="packet-kpi-row">
+                            <span class="packet-kpi-label"><i class="dot line-dot-loss"></i>Local (EC2)</span>
+                            <div class="packet-kpi-value">
+                                <strong id="rede-pacotes-perdidos-num">--</strong>
+                                <span>pct</span>
+                            </div>
                         </div>
-                        <small class="packet-kpi-sub">Atualização a cada 3 minutos (Gold)</small>
                         <span class="badge badge-trend packet-kpi-trend" id="perda-local-variacao-badge">Tendência desde última hora: --</span>
                     </div>
                     <div class="packet-kpi-box">
-                        <span class="packet-kpi-label"><i class="dot line-dot-external"></i><span id="perda-externa-kpi-label">Perda externa (Globalping)</span></span>
-                        <div class="packet-kpi-value">
-                            <strong id="rede-pacotes-externos-num">--</strong>
-                            <span>pacotes</span>
+                        <div class="packet-kpi-row">
+                            <span class="packet-kpi-label"><i class="dot line-dot-external"></i><span id="perda-externa-kpi-label">Perda externa (Globalping)</span></span>
+                            <div class="packet-kpi-value">
+                                <strong id="rede-pacotes-externos-num">--</strong>
+                                <span>pct</span>
+                            </div>
                         </div>
-                        <small class="packet-kpi-sub" id="rede-rota-externa-sub">Aguardando leitura do Bucket Gold...</small>
-                        <span class="badge badge-trend packet-kpi-trend" id="perda-externa-variacao-badge">Tendência desde última hora: --</span>
+                        <div class="packet-kpi-meta">
+                            <span class="badge badge-trend packet-kpi-trend" id="perda-externa-variacao-badge">Tendência desde última hora: --</span>
+                            <small class="packet-kpi-sub" id="rede-rota-externa-sub">Aguardando Gold...</small>
+                        </div>
                     </div>
                 </div>
                 <div class="kpi-limites-duplo">
@@ -176,10 +181,10 @@
                 <div class="packet-chart" id="wrap-grafico-pacotes-perdidos"><canvas id="grafico-pacotes-perdidos"></canvas></div>
                 <div class="axis" id="axis-pacotes-perdidos"></div>
                 <div class="chart-legend">
-                    <span class="legend-item"><i class="dot line-dot-loss"></i>Pacotes perdidos (interno)</span>
+                    <span class="legend-item"><i class="dot line-dot-loss"></i>Interno</span>
                     <span class="legend-item"><i class="dot line-dot-external"></i><span id="legenda-perda-externa-texto">Pacotes perdidos externos — Globalping</span></span>
-                    <span class="legend-item"><i class="legend-dash dash-atencao"></i>Limite Atenção</span>
-                    <span class="legend-item"><i class="legend-dash dash-critico"></i>Limite Crítico</span>
+                    <span class="legend-item"><i class="legend-dash dash-atencao"></i>Atenção</span>
+                    <span class="legend-item"><i class="legend-dash dash-critico"></i>Crítico</span>
                 </div>
             </article>
 
@@ -187,11 +192,10 @@
                 <div class="card-header">
                     <div>
                         <h2>Conexões ativas</h2>
-                        <p>Distribuição TCP (atualização 3m) • Alertas e tendência medidos apenas em <strong>ESTABLISHED (%)</strong></p>
+                        <p>TCP (3m) • Alertas e tendência em <strong>ESTABLISHED (%)</strong></p>
                     </div>
                     <div class="card-header-badges">
-                        <span class="badge">Atualização 3m</span>
-                        <span class="badge badge-scope">Apenas ESTABLISHED (%)</span>
+                        <span class="badge badge-scope">ESTABLISHED (%)</span>
                         <span class="badge badge-trend" id="conexoes-variacao-badge">Tendência desde última hora: --</span>
                     </div>
                 </div>
@@ -223,12 +227,11 @@
 
         <section class="card traffic-card">
             <div class="card-header traffic-header">
-                <div>
+                <div class="card-title-inline">
                     <h2>Tráfego de dados</h2>
-                    <p>Dados atualizados a cada 3 minutos • Filtro temporal altera apenas a janela exibida nos gráficos</p>
+                    <span class="header-inline-hint">Atualização a cada 3 minutos</span>
                 </div>
                 <div class="card-header-badges">
-                    <span class="badge">Atualização 3m</span>
                     <span class="badge badge-periodo-grafico" data-badge-periodo>Gráfico: 1h (3m)</span>
                 </div>
             </div>
@@ -238,17 +241,20 @@
                     <div class="metric-card-header">
                         <div class="metric-title-group">
                             <h3>Volume de dados</h3>
-                            <small>ATUALIZAÇÃO A CADA 3 MINUTOS</small>
                         </div>
                         <div class="metric-dual-values">
                             <div class="dual-val-box">
-                                <span class="dual-label"><i class="dot line-dot-download"></i>Download</span>
-                                <div class="dual-num"><strong id="rede-vol-download">--</strong><span>MB/m</span></div>
+                                <div class="dual-top-row">
+                                    <span class="dual-label"><i class="dot line-dot-download"></i>Down</span>
+                                    <div class="dual-num"><strong id="rede-vol-download">--</strong><span>MB/m</span></div>
+                                </div>
                                 <span class="badge badge-trend dual-kpi-trend" id="vol-down-variacao-badge">Tendência desde última hora: --</span>
                             </div>
                             <div class="dual-val-box">
-                                <span class="dual-label"><i class="dot line-dot-upload"></i>Upload</span>
-                                <div class="dual-num"><strong id="rede-vol-upload">--</strong><span>MB/m</span></div>
+                                <div class="dual-top-row">
+                                    <span class="dual-label"><i class="dot line-dot-upload"></i>Up</span>
+                                    <div class="dual-num"><strong id="rede-vol-upload">--</strong><span>MB/m</span></div>
+                                </div>
                                 <span class="badge badge-trend dual-kpi-trend" id="vol-up-variacao-badge">Tendência desde última hora: --</span>
                             </div>
                         </div>
@@ -277,17 +283,20 @@
                     <div class="metric-card-header">
                         <div class="metric-title-group">
                             <h3>Pacotes de rede</h3>
-                            <small>ATUALIZAÇÃO A CADA 3 MINUTOS</small>
                         </div>
                         <div class="metric-dual-values">
                             <div class="dual-val-box">
-                                <span class="dual-label"><i class="dot line-dot-download"></i>Download</span>
-                                <div class="dual-num"><strong id="rede-pac-download">--</strong><span>mil pacotes/m</span></div>
+                                <div class="dual-top-row">
+                                    <span class="dual-label"><i class="dot line-dot-download"></i>Down</span>
+                                    <div class="dual-num"><strong id="rede-pac-download">--</strong><span>mil/m</span></div>
+                                </div>
                                 <span class="badge badge-trend dual-kpi-trend" id="pac-down-variacao-badge">Tendência desde última hora: --</span>
                             </div>
                             <div class="dual-val-box">
-                                <span class="dual-label"><i class="dot line-dot-upload"></i>Upload</span>
-                                <div class="dual-num"><strong id="rede-pac-upload">--</strong><span>mil pacotes/m</span></div>
+                                <div class="dual-top-row">
+                                    <span class="dual-label"><i class="dot line-dot-upload"></i>Up</span>
+                                    <div class="dual-num"><strong id="rede-pac-upload">--</strong><span>mil/m</span></div>
+                                </div>
                                 <span class="badge badge-trend dual-kpi-trend" id="pac-up-variacao-badge">Tendência desde última hora: --</span>
                             </div>
                         </div>
