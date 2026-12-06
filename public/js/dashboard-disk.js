@@ -306,8 +306,8 @@ function renderizarProcessosDisco(processos) {
       <tr>
         <td class="pid">${proc.pid ?? '-'}</td>
         <td class="proc-name" title="${proc.nome || ''}">${proc.nome || 'desconhecido'}</td>
-        <td class="num proc-read">${leitura.toFixed(1)}</td>
-        <td class="num proc-write">${escrita.toFixed(1)}</td>
+        <td class="num proc-read">${leitura.toFixed(1)} MB/s</td>
+        <td class="num proc-write">${escrita.toFixed(1)} MB/s</td>
         <td class="num proc-total">${total.toFixed(1)}</td>
       </tr>
     `;
