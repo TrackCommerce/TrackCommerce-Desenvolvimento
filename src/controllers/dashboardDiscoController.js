@@ -120,7 +120,7 @@ async function montarSeries7Dias(prefixoGold, dataRef, opcoes) {
 
 function mapearLimites(linhas) {
     var limites = {
-        armazenamento: { moderado: 80, critico: 90 },
+        armazenamento: { moderado: 70, critico: 80 },
         leitura_mb_s: { moderado: 50, critico: 100 },
         escrita_mb_s: { moderado: 50, critico: 100 },
         latencia_ms: { moderado: 20, critico: 50 },
