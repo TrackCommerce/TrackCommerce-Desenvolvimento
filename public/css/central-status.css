@@ -958,14 +958,64 @@ html:-webkit-full-screen {
   font-weight: 700;
 }
 
-.celula-alerta-moderado {
-  color: #d97706;
-  font-weight: 800;
+.pilula-componente {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 90px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: default;
+  user-select: none;
+  transition: filter 0.12s ease;
 }
 
-.celula-alerta-critico {
-  color: #dc2626;
-  font-weight: 800;
+.pilula-componente.estavel {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pilula-componente.moderado {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.pilula-componente.critico {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.pilula-componente.inativa {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.pilula-componente.indisponivel {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.pilula-componente .pilula-estado {
+  display: none;
+}
+
+.pilula-componente:hover .pilula-valor,
+.pilula-componente:focus-visible .pilula-valor {
+  display: none;
+}
+
+.pilula-componente:hover .pilula-estado,
+.pilula-componente:focus-visible .pilula-estado {
+  display: inline;
+}
+
+.pilula-componente:hover,
+.pilula-componente:focus-visible {
+  outline: none;
+  filter: brightness(0.96);
 }
 
 .badge-situacao.critico {

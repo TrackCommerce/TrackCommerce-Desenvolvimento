@@ -309,15 +309,26 @@ function atualizarPillImpactoGrafico() {
   }
 }
 
-function renderCelulaComponente(valor, nivelAlerta) {
+function renderCelulaComponente(valor, nivelAlerta, ativo, emDowntime) {
   const num = Number(valor || 0);
-  if (nivelAlerta === 'critico') {
-    return `<td><span class="celula-alerta-critico" title="Componente em alerta crítico no momento">${num}</span></td>`;
+  let classe = 'estavel';
+  let estadoTexto = 'Estável';
+
+  if (Number(ativo) === 0) {
+    classe = 'inativa';
+    estadoTexto = 'Inativa';
+  } else if (emDowntime) {
+    classe = 'indisponivel';
+    estadoTexto = 'Indisponível';
+  } else if (nivelAlerta === 'critico') {
+    classe = 'critico';
+    estadoTexto = 'Crítico';
+  } else if (nivelAlerta === 'moderado') {
+    classe = 'moderado';
+    estadoTexto = 'Moderado';
   }
-  if (nivelAlerta === 'moderado') {
-    return `<td><span class="celula-alerta-moderado" title="Componente em alerta moderado no momento">${num}</span></td>`;
-  }
-  return `<td>${num}</td>`;
+
+  return `<td><span class="pilula-componente ${classe}" tabindex="0" title="Estado atual: ${estadoTexto}"><span class="pilula-valor">${num}</span><span class="pilula-estado">${estadoTexto}</span></span></td>`;
 }
 
 function ordenarLinhasTabela(linhas) {
@@ -387,13 +398,14 @@ function renderizarTabelaInstancias() {
       const situacaoTexto = row.situacao === 'Downtime' ? 'Possível Downtime' : (row.situacao || 'Estável');
       const classe = classeSituacao[situacaoTexto] || 'estavel';
       const compAgora = row.alertasComponentesAgora || {};
+      const emDowntime = situacaoTexto === 'Possível Downtime';
       return `
         <tr>
           <td><strong>${escapeHtml(row.nome)}</strong></td>
-          ${renderCelulaComponente(row.cpu, compAgora.cpu)}
-          ${renderCelulaComponente(row.ram, compAgora.ram)}
-          ${renderCelulaComponente(row.disco, compAgora.disco)}
-          ${renderCelulaComponente(row.rede, compAgora.rede)}
+          ${renderCelulaComponente(row.cpu, compAgora.cpu, row.ativo, emDowntime)}
+          ${renderCelulaComponente(row.ram, compAgora.ram, row.ativo, emDowntime)}
+          ${renderCelulaComponente(row.disco, compAgora.disco, row.ativo, emDowntime)}
+          ${renderCelulaComponente(row.rede, compAgora.rede, row.ativo, emDowntime)}
           <td><strong>${total}</strong></td>
           <td><span class="badge-situacao ${classe}">${escapeHtml(situacaoTexto)}</span></td>
         </tr>

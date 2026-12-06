@@ -146,6 +146,7 @@ function criarBucketsPeriodo(periodo, agora) {
  * Processa alertas.json (gerado pelo Java) aplicando isolamento por empresa e a regra:
  * - Alertas e Possíveis Downtimes abrem no início e permanecem abertos nos períodos seguintes até DataFimAlerta;
  * - Se a instância estiver com ativo = 0 no BD, nunca abre novos eventos e fecha qualquer evento que ainda estivesse em aberto.
+ * - Se a instância estiver em Possível Downtime no momento, não exibe alertas atuais por componente.
  */
 function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
     var referencia = converterParaRelogioBrasilia(agora);
@@ -293,6 +294,7 @@ function processarBlocosAlertas({ instancias, alertasJson, periodo, agora }) {
         if (inst.ativo === 1) {
             ativas.push(inst);
             if (inst.emDowntimeAgora) {
+                inst.alertasComponentesAgora = { cpu: null, ram: null, disco: null, rede: null };
                 emDowntimeLista.push({
                     idInstancia: inst.idInstancia,
                     nome: inst.nome,
