@@ -1,5 +1,5 @@
-let LIMITE_MODERADO_DISCO = 70;
-let LIMITE_CRITICO_DISCO = 80;
+let LIMITE_MODERADO_DISCO = 80;
+let LIMITE_CRITICO_DISCO = 90;
 let requisicaoAtual = 0;
 
 let chartUsoDisco = null;
@@ -443,8 +443,8 @@ function aplicarDashboardDisco(dados) {
   const prev = disco.previsao || {};
   const s = dados.series || {};
 
-  LIMITE_MODERADO_DISCO = num(dados.limites?.armazenamento?.moderado, 70);
-  LIMITE_CRITICO_DISCO = num(dados.limites?.armazenamento?.critico, 80);
+  LIMITE_MODERADO_DISCO = num(dados.limites?.armazenamento?.moderado, 80);
+  LIMITE_CRITICO_DISCO = num(dados.limites?.armazenamento?.critico, 90);
 
   const nomeServidor = dados.instancia?.nome || 'Servidor';
   const identificador = dados.instancia?.identificador || '';
