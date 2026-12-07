@@ -656,7 +656,7 @@ async function baixarAgente() {
         const url = URL.createObjectURL(arquivo);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "trackcommerce-agente.py";
+        link.download = "script-escrita.py";
         document.body.appendChild(link);
         link.click();
         link.remove();

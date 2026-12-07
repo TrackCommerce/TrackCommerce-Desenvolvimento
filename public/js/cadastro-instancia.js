@@ -14,7 +14,7 @@ let telaCadastro = `
                         Baixe o agente, instale as dependências e execute o arquivo na máquina que será monitorada.
                         O identificador e o vínculo com sua empresa serão criados automaticamente.
                     </p>
-                    <code>pip install psutil python-dotenv boto3</code>
+                    <code>pip install psutil boto3</code>
                 </div>
                 <div class="instalacao-automatica__acao">
                     <button type="button" class="botao avancar" id="btn_baixar_agente" onclick="baixarAgente()">
@@ -62,7 +62,7 @@ async function baixarAgente() {
         const url = URL.createObjectURL(arquivo);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "trackcommerce-agente.py";
+        link.download = "script-escrita.py";
         document.body.appendChild(link);
         link.click();
         link.remove();

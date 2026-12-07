@@ -75,70 +75,29 @@
                         Monitore a saúde, configurações e distribuição de carga nos servidores ativos.
                     </p>
                 </div>
-                <!-- <button class="btn-sino" onclick="abrirModalNotificacoes()">
-                    <img src="./assets/imgs/bell.svg" alt="Notificações">
-                </button> -->
-            </div>
-
-
-            <div class="card">
-                <button class="btn-editar" onclick="abrirModal()"><img src="./assets/imgs/edit.svg"
-                        alt="Editar"></button>
-                <div class="icone vermelho"><img src="./assets/imgs/gateway.png" alt=""></div>
-                <div class="texto">
-                    <div class="titulo-status">
-                        <h3>Gateway de API</h3>
-                        <span class="status vermelho-texto">CRÍTICO</span>
+                <div class="relatorio-empresa-topo" id="boxRelatorioEmpresaTopo">
+                    <div class="relatorio-mensal-controles">
+                        <select class="select-mes-relatorio" id="selectMesRelatorioEmpresa"
+                            aria-label="Selecionar mês do relatório consolidado" hidden
+                            onchange="atualizarMesRelatorioEmpresa(this)"></select>
+                        <button type="button" class="btn-relatorio-pdf btn-relatorio-indisponivel"
+                            id="btnRelatorioEmpresaTopo" disabled
+                            title="Baixar retrospectiva mensal consolidada de todas as instâncias da empresa (PDF)"
+                            onclick="baixarRelatorioEmpresaS3(this)">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="8" y1="13" x2="16" y2="13" />
+                                <line x1="8" y1="17" x2="16" y2="17" />
+                            </svg>
+                            <span>Relatório Geral — Todas as Instâncias (PDF)</span>
+                        </button>
                     </div>
-                    <p>
-                        Distribui regras de roteamento para microsserviços
-                        principais. Camada de cache operando normalmente.
-                    </p>
+                    <span class="relatorio-mensal-subtitulo" id="subtituloRelatorioEmpresa">Verificando relatórios mensais...</span>
                 </div>
-                <a href="javascript:void(0)" onclick="selecionarServidor('critico', 'Gateway de API')">
-                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                </a>
             </div>
 
-            <div class="card">
-                <button class="btn-editar" onclick="abrirModal()"><img src="./assets/imgs/edit.svg"
-                        alt="Editar"></button>
-                <div class="icone amarelo"><img src="./assets/imgs/banco-de-dados.png" alt=""></div>
-                <div class="texto">
-                    <div class="titulo-status">
-                        <h3>Servidor de Banco de Dados</h3>
-                        <span class="status amarelo-texto">ATENÇÃO</span>
-                    </div>
-                    <p>
-                        Cluster principal do banco de dados com logs mestres
-                        e credenciais de clientes. Processos de reindexação
-                        podem apresentar lentidão.
-                    </p>
-                </div>
-                <a href="javascript:void(0)" onclick="selecionarServidor('atencao', 'Servidor de Banco de Dados')">
-                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                </a>
-            </div>
-
-            <div class="card">
-                <button class="btn-editar" onclick="abrirModal()"><img src="./assets/imgs/edit.svg"
-                        alt="Editar"></button>
-                <div class="icone verde"><img src="./assets/imgs/carrinho.png" alt=""></div>
-                <div class="texto">
-                    <div class="titulo-status">
-                        <h3>Servidor de Checkout</h3>
-                        <span class="status verde-texto">SAUDÁVEL</span>
-                    </div>
-                    <p>
-                        Processa pagamentos do carrinho do usuário,
-                        gerenciando gateways de pedidos e verificação
-                        de pagamento em tempo real.
-                    </p>
-                </div>
-                <a href="javascript:void(0)" onclick="selecionarServidor('estavel', 'Servidor de Checkout')">
-                    <button class="botao"><img src="./assets/imgs/arrow-right.png" alt=""></button>
-                </a>
-            </div>
 
             <div id="instancia"></div>
         </main>
@@ -170,88 +129,64 @@
                 </div>
 
                 <div class="caixa-grupo">
-                    <label class="titulo-grupo">Selecionar componentes que acionam alertas:</label>
+                    <label class="titulo-grupo">Ativar/desativar categorias de alertas:</label>
                     <div class="componentes-lista">
                         <label class="componente-item">
                             <div class="caixa-comp">CPU</div>
-                            <input type="checkbox" name="comp" id="chk_comp_cpu" value="cpu" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_cpu" value="cpu" checked onchange="alternarCategoriaAlertas('cpu', this.checked)">
                         </label>
                         <label class="componente-item">
                             <div class="caixa-comp">RAM</div>
-                            <input type="checkbox" name="comp" id="chk_comp_ram" value="ram" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_ram" value="ram" checked onchange="alternarCategoriaAlertas('ram', this.checked)">
                         </label>
                         <label class="componente-item">
                             <div class="caixa-comp">Disco</div>
-                            <input type="checkbox" name="comp" id="chk_comp_disco" value="disco" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_disco" value="disco" checked onchange="alternarCategoriaAlertas('disco', this.checked)">
                         </label>
                         <label class="componente-item">
                             <div class="caixa-comp">Rede</div>
-                            <input type="checkbox" name="comp" id="chk_comp_rede" value="rede" checked>
+                            <input type="checkbox" name="comp" id="chk_comp_rede" value="rede" checked onchange="alternarCategoriaAlertas('rede', this.checked)">
                         </label>
                     </div>
                 </div>
 
                 <div class="caixa-grupo">
-                    <label class="titulo-grupo">Editar regras de alertas:</label>
-
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">CPU</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_cpu_atencao" placeholder="Ex: 80%">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_cpu_critico" placeholder="Ex: 90%">
-                            </div>
+                    <div class="regras-cabecalho">
+                        <div>
+                            <label class="titulo-grupo" style="margin-bottom: 2px;">Editar regras de alertas:</label>
+                            <small id="resumoRegrasAlertas" class="regras-resumo">Carregando métricas...</small>
                         </div>
+                        <button type="button" class="btn-restaurar-padroes" id="btnRestaurarPadroes" onclick="restaurarPadroesAlertas()">Restaurar padrões</button>
                     </div>
 
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">RAM</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_ram_atencao" placeholder="Ex: 75%">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_ram_critico" placeholder="Ex: 85%">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">Disco</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_disco_atencao" placeholder="Ex: 80%">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_disco_critico" placeholder="Ex: 90%">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="regra-bloco">
-                        <span class="regra-titulo">Rede (Request)</span>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="label-atencao">Atenção:</label>
-                                <input type="text" id="ipt_alerta_rede_atencao" placeholder="Ex: 250ms">
-                            </div>
-                            <div class="form-group">
-                                <label class="label-critico">Crítico:</label>
-                                <input type="text" id="ipt_alerta_rede_critico" placeholder="Ex: 500ms">
-                            </div>
-                        </div>
+                    <div id="listaRegrasAlertas" class="regras-lista-dinamica">
+                        <p class="regras-carregando">Carregando regras de alerta da instância...</p>
                     </div>
                 </div>
 
-                <button class="btn-salvar-modal" onclick="salvarEdicao(1)">Guardar Alterações</button>
+                <button class="btn-salvar-modal" id="btnSalvarEdicao" onclick="salvarEdicao()">Guardar Alterações</button>
+                <button type="button" class="btn-remover-modal" id="btnRemoverInstancia" onclick="abrirModalConfirmarRemocao()">Remover Servidor</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay modal-overlay-confirmacao" id="modalConfirmarRemocao">
+        <div class="modal-content modal-confirmacao-content">
+            <div class="modal-header">
+                <h2>Remover Servidor</h2>
+                <button class="btn-fechar" onclick="fecharModalConfirmarRemocao()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="confirmacao-pergunta">Tem certeza que deseja remover este servidor?</p>
+                <div class="confirmacao-servidor-box" id="confirmarRemocaoServidorInfo"></div>
+                <p class="confirmacao-aviso-s3">
+                    A instância e suas regras de alerta serão removidas do banco de dados e ela deixará de aparecer no painel.
+                    Os dados históricos armazenados no S3 serão mantidos e voltarão a aparecer caso o script de captura seja executado novamente nesta máquina.
+                </p>
+                <div class="confirmacao-acoes">
+                    <button type="button" class="btn-cancelar-confirmacao" onclick="fecharModalConfirmarRemocao()">Cancelar</button>
+                    <button type="button" class="btn-confirmar-exclusao" id="btnConfirmarRemocao" onclick="confirmarRemocaoInstancia()">Sim, remover servidor</button>
+                </div>
             </div>
         </div>
     </div>
@@ -319,7 +254,11 @@
         window.onclick = function (event) {
             var modalEdicao = document.getElementById('modalEditar');
             var modalNoti = document.getElementById('modalNotificacoes');
+            var modalConf = document.getElementById('modalConfirmarRemocao');
 
+            if (event.target == modalConf) {
+                fecharModalConfirmarRemocao();
+            }
             if (event.target == modalEdicao) {
                 fecharModal();
             }
@@ -330,6 +269,7 @@
     </script>
     <script src="./js/sidebar.js"></script>
     <script src="./js/dados-mockados.js"></script>
+    <script src="./js/dashboard-geral-json.js"></script>
     <script src="./js/selecionar-servidor.js"></script>
 </body>
 
